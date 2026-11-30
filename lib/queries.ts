@@ -14,7 +14,15 @@ import {
 import { normalizeSearchQuery, toLikePattern } from "./search-fold";
 import { siteTag } from "./cache-tags";
 import { getCurrentSiteId } from "./site-context";
-import { getSiteSetting, getSiteLogoWidths } from "./site-settings";
+import {
+  getProductAffixSettings,
+  getSiteSetting,
+  getSiteLogoWidths,
+} from "./site-settings";
+import {
+  formatProductIdentity,
+  type ProductAffixSettings,
+} from "./product-affix";
 import type {
   Category,
   CategoryNode,
@@ -78,14 +86,35 @@ const SEARCH_PRODUCT_COLUMNS = `
   END AS first_images
 `;
 
+const FORMATTED_PRODUCT_CODE_SQL = `CASE ?
+  WHEN 'prefix' THEN ? || '-' || p.code
+  WHEN 'suffix' THEN p.code || '-' || ?
+  ELSE p.code
+END`;
+
 const PRODUCT_SEARCH_WHERE = `p.active = 1 AND p.is_hidden = 0 AND (
-  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(p.code) LIKE ? ESCAPE '\\'
+  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'
 )`;
 
 const PRODUCT_SEARCH_WHERE_WITH_TAGS = `p.active = 1 AND p.is_hidden = 0 AND (
-  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(p.code) LIKE ? ESCAPE '\\'
+  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'
   OR tr_fold(p.tags) LIKE ? ESCAPE '\\'
 )`;
+
+function productSearchParams(
+  pattern: string,
+  settings: ProductAffixSettings,
+  includeTags = false
+): string[] {
+  const params = [
+    pattern,
+    settings.affix ? settings.mode : "",
+    settings.affix,
+    settings.affix,
+    pattern,
+  ];
+  return includeTags ? [...params, pattern] : params;
+}
 
 const SORT_OPTIONS: Record<string, string> = {
   newest: "p.id DESC",
@@ -160,7 +189,10 @@ const COLLECTION_MEMBERS_WHERE = `
 const COLLECTION_MEMBERS_ORDER = `
   ORDER BY m.bucket ASC, m.manual_order ASC, p.id DESC`;
 
-export function mapProductListRow(row: Record<string, unknown>): ProductListItem {
+export function mapProductListRow(
+  row: Record<string, unknown>,
+  settings?: ProductAffixSettings
+): ProductListItem {
   const firstImages = row.first_images as string | null;
   let image: string | null = null;
   if (firstImages) {
@@ -173,17 +205,26 @@ export function mapProductListRow(row: Record<string, unknown>): ProductListItem
       image = null;
     }
   }
-  return {
+  const product: ProductListItem = {
     ...(row as unknown as ProductRow),
     image,
     min_price: (row.min_price as number | null) ?? null,
     max_price: (row.max_price as number | null) ?? null,
     variant_count: (row.variant_count as number) ?? 0,
   };
+  if (!settings) return product;
+
+  return {
+    ...product,
+    ...formatProductIdentity(product.name, product.code, settings),
+  };
 }
 
-function mapSearchProductRow(row: Record<string, unknown>): SearchProductItem {
-  return {
+function mapSearchProductRow(
+  row: Record<string, unknown>,
+  settings?: ProductAffixSettings
+): SearchProductItem {
+  const product = {
     id: row.id as number,
     code: row.code as string,
     name: row.name as string,
@@ -191,6 +232,12 @@ function mapSearchProductRow(row: Record<string, unknown>): SearchProductItem {
     image: firstImage(row.first_images as string | null),
     min_price: (row.min_price as number | null) ?? null,
     max_price: (row.max_price as number | null) ?? null,
+  };
+  if (!settings) return product;
+
+  return {
+    ...product,
+    ...formatProductIdentity(product.name, product.code, settings),
   };
 }
 
@@ -463,8 +510,10 @@ export async function getAllProducts(
   pageSize: number;
 }> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const page = normalizePage(options.page);
   const orderBy = SORT_OPTIONS[normalizeSort(options.sort)];
@@ -487,7 +536,7 @@ export async function getAllProducts(
     .all(PAGE_SIZE, offset) as Record<string, unknown>[];
 
   return {
-    items: rows.map(mapProductListRow),
+    items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
     pageSize: PAGE_SIZE,
@@ -533,8 +582,10 @@ export async function getProductsByCategorySlug(
   pageSize: number;
 } | null> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const category = db
     .prepare("SELECT * FROM categories WHERE slug = ? AND active = 1")
@@ -569,7 +620,7 @@ export async function getProductsByCategorySlug(
     .all(...categoryIds, PAGE_SIZE, offset) as Record<string, unknown>[];
 
   return {
-    items: rows.map(mapProductListRow),
+    items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
     pageSize: PAGE_SIZE,
@@ -583,8 +634,10 @@ export async function getProductBySlug(slug: string): Promise<{
   parent: Category | null;
 } | null> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const product = db
     .prepare(
@@ -612,15 +665,25 @@ export async function getProductBySlug(slug: string): Promise<{
         .get(category.parent_id) as Category | undefined) ?? null)
     : null;
 
-  return { product, variants, category, parent };
+  return {
+    product: {
+      ...product,
+      ...formatProductIdentity(product.name, product.code, affixSettings),
+    },
+    variants,
+    category,
+    parent,
+  };
 }
 
 export async function getProductListItemById(
-  id: number
+  id: number,
+  siteId: number
 ): Promise<ProductListItem | null> {
   "use cache";
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const row = db
     .prepare(
@@ -630,7 +693,7 @@ export async function getProductListItemById(
     )
     .get(id) as Record<string, unknown> | undefined;
 
-  return row ? mapProductListRow(row) : null;
+  return row ? mapProductListRow(row, affixSettings) : null;
 }
 
 export async function getSimilarProducts(
@@ -639,8 +702,10 @@ export async function getSimilarProducts(
   limit = 12
 ): Promise<ProductListItem[]> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   // Kök kategorilerde parent_id NULL olduğundan alt cümle NULL döner ve
   // `c.parent_id = NULL` hiçbir satırı eşleştirmez; sadece kendi kategorisi kalır.
@@ -672,15 +737,17 @@ export async function getSimilarProducts(
     unknown
   >[];
 
-  return rows.map(mapProductListRow);
+  return rows.map((row) => mapProductListRow(row, affixSettings));
 }
 
 export async function getFeaturedProducts(
   limit = 8
 ): Promise<ProductListItem[]> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const rows = db
     .prepare(
@@ -691,7 +758,9 @@ export async function getFeaturedProducts(
     )
     .all(limit) as Record<string, unknown>[];
 
-  if (rows.length > 0) return rows.map(mapProductListRow);
+  if (rows.length > 0) {
+    return rows.map((row) => mapProductListRow(row, affixSettings));
+  }
 
   const fallback = db
     .prepare(
@@ -701,13 +770,15 @@ export async function getFeaturedProducts(
        ORDER BY p.id DESC LIMIT ?`
     )
     .all(limit) as Record<string, unknown>[];
-  return fallback.map(mapProductListRow);
+  return fallback.map((row) => mapProductListRow(row, affixSettings));
 }
 
 export async function getNewProducts(limit = 8): Promise<ProductListItem[]> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const rows = db
     .prepare(
@@ -717,7 +788,7 @@ export async function getNewProducts(limit = 8): Promise<ProductListItem[]> {
        ORDER BY p.id DESC LIMIT ?`
     )
     .all(limit) as Record<string, unknown>[];
-  return rows.map(mapProductListRow);
+  return rows.map((row) => mapProductListRow(row, affixSettings));
 }
 
 export async function getProductsByCategory(
@@ -725,8 +796,10 @@ export async function getProductsByCategory(
   limit: number
 ): Promise<ProductListItem[]> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   if (categoryIds.length === 0) return [];
   const placeholders = categoryIds.map(() => "?").join(", ");
@@ -738,7 +811,7 @@ export async function getProductsByCategory(
        ORDER BY p.is_featured DESC, p.id DESC LIMIT ?`
     )
     .all(...categoryIds, limit) as Record<string, unknown>[];
-  return rows.map(mapProductListRow);
+  return rows.map((row) => mapProductListRow(row, affixSettings));
 }
 
 export async function searchProducts(
@@ -751,8 +824,10 @@ export async function searchProducts(
   pageSize: number;
 }> {
   "use cache";
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "settings"));
 
   const trimmed = normalizeSearchQuery(query);
   if (trimmed.length < 2) {
@@ -760,6 +835,7 @@ export async function searchProducts(
   }
 
   const pattern = toLikePattern(trimmed);
+  const searchParams = productSearchParams(pattern, affixSettings, true);
   const page = normalizePage(options.page);
   const offset = (page - 1) * PAGE_SIZE;
 
@@ -767,7 +843,7 @@ export async function searchProducts(
     .prepare(
       `SELECT COUNT(*) AS total FROM products p WHERE ${PRODUCT_SEARCH_WHERE_WITH_TAGS}`
     )
-    .get(pattern, pattern, pattern) as { total: number };
+    .get(...searchParams) as { total: number };
 
   const rows = db
     .prepare(
@@ -777,13 +853,13 @@ export async function searchProducts(
        ORDER BY p.is_featured DESC, p.id DESC
        LIMIT ? OFFSET ?`
     )
-    .all(pattern, pattern, pattern, PAGE_SIZE, offset) as Record<
+    .all(...searchParams, PAGE_SIZE, offset) as Record<
     string,
     unknown
   >[];
 
   return {
-    items: rows.map(mapProductListRow),
+    items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
     pageSize: PAGE_SIZE,
@@ -792,6 +868,7 @@ export async function searchProducts(
 
 export async function searchTypeahead(
   query: string,
+  siteId: number,
   options: { productLimit?: number } = {}
 ): Promise<SearchTypeaheadResult> {
   const trimmed = normalizeSearchQuery(query);
@@ -799,7 +876,9 @@ export async function searchTypeahead(
     return { query: trimmed, products: [], productTotal: 0, categories: [] };
   }
 
+  const affixSettings = getProductAffixSettings(siteId);
   const pattern = toLikePattern(trimmed);
+  const searchParams = productSearchParams(pattern, affixSettings);
   const productLimit = Math.min(
     Math.max(Math.floor(options.productLimit ?? 8), 1),
     12
@@ -809,7 +888,7 @@ export async function searchTypeahead(
     .prepare(
       `SELECT COUNT(*) AS total FROM products p WHERE ${PRODUCT_SEARCH_WHERE}`
     )
-    .get(pattern, pattern) as { total: number };
+    .get(...searchParams) as { total: number };
 
   const productRows = db
     .prepare(
@@ -819,7 +898,7 @@ export async function searchTypeahead(
        ORDER BY p.is_featured DESC, p.id DESC
        LIMIT ?`
     )
-    .all(pattern, pattern, productLimit) as Record<string, unknown>[];
+    .all(...searchParams, productLimit) as Record<string, unknown>[];
 
   const categories = db
     .prepare(
@@ -835,7 +914,9 @@ export async function searchTypeahead(
 
   return {
     query: trimmed,
-    products: productRows.map(mapSearchProductRow),
+    products: productRows.map((row) =>
+      mapSearchProductRow(row, affixSettings)
+    ),
     productTotal: totalRow.total,
     categories,
   };
@@ -972,8 +1053,14 @@ export async function getCollectionProductsBySlug(
 } | null> {
   "use cache";
   const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("collections", "catalog", siteTag(siteId, "collections"));
+  cacheTag(
+    "collections",
+    "catalog",
+    siteTag(siteId, "collections"),
+    siteTag(siteId, "settings")
+  );
 
   const collection = db
     .prepare(
@@ -1010,7 +1097,7 @@ export async function getCollectionProductsBySlug(
 
   return {
     collection,
-    items: rows.map(mapProductListRow),
+    items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
     pageSize: PAGE_SIZE,
@@ -1023,8 +1110,14 @@ export async function getCollectionWidgetProducts(
 ): Promise<{ collection: Collection; items: ProductListItem[] } | null> {
   "use cache";
   const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("collections", "catalog", siteTag(siteId, "collections"));
+  cacheTag(
+    "collections",
+    "catalog",
+    siteTag(siteId, "collections"),
+    siteTag(siteId, "settings")
+  );
 
   const collection = db
     .prepare(
@@ -1048,7 +1141,10 @@ export async function getCollectionWidgetProducts(
       safeLimit
     ) as Record<string, unknown>[];
 
-  return { collection, items: rows.map(mapProductListRow) };
+  return {
+    collection,
+    items: rows.map((row) => mapProductListRow(row, affixSettings)),
+  };
 }
 
 export function fetchCollections(siteId: number): CollectionSummary[] {

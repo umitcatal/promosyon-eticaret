@@ -184,6 +184,9 @@ function ManualProductFields({
               name="name"
               required
             />
+            <p className="mt-1 text-xs leading-5 text-zinc-500">
+              Mağazada ürün adının başına marka kodu otomatik eklenir.
+            </p>
           </div>
           <div>
             <label className={labelClass} htmlFor="edit-product-code">
@@ -196,6 +199,9 @@ function ManualProductFields({
               name="code"
               required
             />
+            <p className="mt-1 text-xs leading-5 text-zinc-500">
+              Temel ürün kodu (ön/son ek olmadan).
+            </p>
           </div>
 
           <CategorySelect

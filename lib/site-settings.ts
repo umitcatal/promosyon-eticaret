@@ -1,4 +1,10 @@
 import { db } from "./db";
+import {
+  DEFAULT_PRODUCT_AFFIX_SETTINGS,
+  normalizeProductAffixSettings,
+  PRODUCT_AFFIX_SETTING_KEY,
+  type ProductAffixSettings,
+} from "./product-affix";
 
 export type SiteRow = {
   id: number;
@@ -103,6 +109,20 @@ export function setSiteSetting(siteId: number, key: string, value: string) {
     `INSERT INTO site_settings (site_id, key, value) VALUES (?, ?, ?)
      ON CONFLICT(site_id, key) DO UPDATE SET value = excluded.value`
   ).run(siteId, key, value);
+}
+
+export function getProductAffixSettings(siteId: number): ProductAffixSettings {
+  const raw = getSiteSetting(siteId, PRODUCT_AFFIX_SETTING_KEY);
+  if (!raw) return DEFAULT_PRODUCT_AFFIX_SETTINGS;
+
+  try {
+    return (
+      normalizeProductAffixSettings(JSON.parse(raw)) ??
+      DEFAULT_PRODUCT_AFFIX_SETTINGS
+    );
+  } catch {
+    return DEFAULT_PRODUCT_AFFIX_SETTINGS;
+  }
 }
 
 export function getSiteFavicon(siteId: number): SiteFavicon | null {

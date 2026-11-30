@@ -1,5 +1,6 @@
 import { SyncPricesButton } from "@/components/admin/sync-buttons";
 import { LogoForm } from "@/components/admin/logo-form";
+import { ProductAffixForm } from "@/components/admin/product-affix-form";
 import { CatalogForm } from "@/components/admin/catalog-form";
 import { SiteFaviconForm } from "@/components/admin/site-favicon-form";
 import { SiteIdentityForm } from "@/components/admin/site-identity-form";
@@ -21,6 +22,7 @@ import {
   getSiteFavicon,
   getSiteIdentity,
   getSiteLogoWidths,
+  getProductAffixSettings,
   getSiteSetting,
 } from "@/lib/site-settings";
 import { readWhatsAppSupport } from "@/lib/whatsapp-settings";
@@ -43,6 +45,7 @@ export default async function AdminSettingsPage() {
   const vatRate = getVatRate();
   const mailSettings = getMailSettingsPublic(siteId);
   const whatsapp = readWhatsAppSupport(siteId);
+  const productAffix = getProductAffixSettings(siteId);
   const quoteContact = readQuoteContactSettings(siteId);
   const catalog = readCatalogSettings(siteId);
   const productXmlUrl =
@@ -153,6 +156,20 @@ export default async function AdminSettingsPage() {
         </p>
         <div className="mt-4">
           <GoogleTagForm googleTagId={googleTag?.id ?? ""} />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <h3 className="text-base font-bold text-zinc-900">
+          Ürün Kodu Ön/Son Eki
+        </h3>
+        <p className="mt-1 text-sm leading-6 text-zinc-500">
+          XML ve manuel ürünlerin temel kodu korunur; seçilen marka kodu
+          mağazadaki ürün koduna ve ürün adının başına otomatik uygulanır.
+          Diğer markaların ürün görünümü etkilenmez.
+        </p>
+        <div className="mt-4">
+          <ProductAffixForm settings={productAffix} />
         </div>
       </section>
 

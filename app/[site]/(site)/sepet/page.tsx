@@ -9,7 +9,10 @@ import { firstImage, formatPrice } from "@/lib/format";
 import { getCart } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { formatProductIdentity } from "@/lib/product-affix";
 import { getVatRate } from "@/lib/queries";
+import { getCurrentSiteId } from "@/lib/site-context";
+import { getProductAffixSettings } from "@/lib/site-settings";
 import { breakdownVat } from "@/lib/vat";
 
 export const instant = false;
@@ -36,7 +39,7 @@ export default async function CartPage() {
     .map(Number)
     .filter((id) => Number.isInteger(id) && id > 0);
 
-  const rows: CartRow[] =
+  const cartRows: CartRow[] =
     variantIds.length > 0
       ? (db
           .prepare(
@@ -51,6 +54,17 @@ export default async function CartPage() {
           )
           .all(...variantIds) as CartRow[])
       : [];
+
+  const siteId = await getCurrentSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
+  const rows = cartRows.map((row) => {
+    const identity = formatProductIdentity(row.product_name, row.code, affixSettings);
+    return {
+      ...row,
+      product_name: identity.name,
+      code: identity.code,
+    };
+  });
 
   const user = await getCurrentUser();
   const vatRate = getVatRate();

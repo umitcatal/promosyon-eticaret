@@ -1,4 +1,5 @@
 import { getProductListItemById } from "@/lib/queries";
+import { getRequestSiteId } from "@/lib/site-request";
 import type { ProductListItem } from "@/lib/types";
 
 const MAX_IDS = 24;
@@ -26,8 +27,9 @@ export async function GET(request: Request) {
   }
 
   try {
+    const siteId = await getRequestSiteId();
     const resolved = await Promise.all(
-      ids.map((id) => getProductListItemById(id))
+      ids.map((id) => getProductListItemById(id, siteId))
     );
     const products = resolved.filter(
       (product): product is ProductListItem => product !== null

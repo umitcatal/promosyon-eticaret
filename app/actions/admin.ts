@@ -23,6 +23,10 @@ import { nextManualId } from "@/lib/manual-products";
 import { ORDER_STATUSES } from "@/lib/orders";
 import { deleteUnreferencedProductImages } from "@/lib/product-images";
 import {
+  normalizeProductAffixSettings,
+  PRODUCT_AFFIX_SETTING_KEY,
+} from "@/lib/product-affix";
+import {
   parseProductImageInput,
   parseVariantsPayload,
 } from "@/lib/product-input";
@@ -760,6 +764,37 @@ export async function saveGoogleTagAction(
   updateTag("settings");
   updateTag(siteTag(siteId, "settings"));
   return { ok: true, message: `${tag.id} kaydedildi.` };
+}
+
+export async function saveProductAffixSettingsAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const settings = normalizeProductAffixSettings({
+    affix: String(formData.get("productAffix") ?? ""),
+    mode: String(formData.get("productAffixMode") ?? ""),
+  });
+
+  if (!settings) {
+    return {
+      error:
+        "Geçerli bir ön/son ek girin: 1–12 ASCII harf veya rakam; ön ek veya son ek konumunu seçin.",
+    };
+  }
+
+  setSiteSetting(siteId, PRODUCT_AFFIX_SETTING_KEY, JSON.stringify(settings));
+  updateTag("settings");
+  updateTag(siteTag(siteId, "settings"));
+
+  return {
+    ok: true,
+    message: settings.affix
+      ? `Ürün kodu ${settings.mode === "prefix" ? "ön ek" : "son ek"} ayarı kaydedildi.`
+      : "Ürün kodu biçimlendirmesi kapatıldı.",
+    nonce: crypto.randomUUID(),
+  };
 }
 
 export async function saveWhatsAppSettingsAction(

@@ -1,5 +1,6 @@
 import { searchTypeahead } from "@/lib/queries";
 import { normalizeSearchQuery } from "@/lib/search-fold";
+import { getRequestSiteId } from "@/lib/site-request";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -13,7 +14,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await searchTypeahead(query);
+    const siteId = await getRequestSiteId();
+    const result = await searchTypeahead(query, siteId);
     return Response.json(result, {
       headers: { "Cache-Control": "no-store" },
     });

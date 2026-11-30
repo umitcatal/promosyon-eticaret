@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { mapProductListRow, PRODUCT_LIST_COLUMNS } from "./queries";
+import { getProductAffixSettings } from "./site-settings";
 import type { ProductListItem } from "./types";
 
 export function getFavoriteIds(userId: number): number[] {
@@ -47,7 +48,11 @@ export function countFavorites(userId: number): number {
   return row.total;
 }
 
-export function getFavoriteProducts(userId: number): ProductListItem[] {
+export function getFavoriteProducts(
+  userId: number,
+  siteId: number
+): ProductListItem[] {
+  const affixSettings = getProductAffixSettings(siteId);
   const rows = db
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
@@ -57,5 +62,5 @@ export function getFavoriteProducts(userId: number): ProductListItem[] {
        ORDER BY f.id DESC`
     )
     .all(userId) as Record<string, unknown>[];
-  return rows.map(mapProductListRow);
+  return rows.map((row) => mapProductListRow(row, affixSettings));
 }

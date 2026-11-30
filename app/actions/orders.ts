@@ -7,7 +7,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { getCart, saveCart } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { sendOrderQuoteEmail } from "@/lib/mail";
+import { formatProductIdentity } from "@/lib/product-affix";
 import { getRequestSiteId } from "@/lib/site-request";
+import { getProductAffixSettings } from "@/lib/site-settings";
 
 const ORDER_COOLDOWN_SECONDS = 60;
 const HOURLY_ORDER_LIMIT = 5;
@@ -47,6 +49,7 @@ export async function createOrderAction(
   if (!user) redirect("/giris?next=%2Fsepet");
 
   const siteId = await getRequestSiteId();
+  const affixSettings = getProductAffixSettings(siteId);
 
   const parsedKey = idempotencyKeySchema.safeParse(
     formData.get("idempotencyKey")
@@ -168,12 +171,17 @@ export async function createOrderAction(
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
     for (const variant of variants) {
+      const product = formatProductIdentity(
+        variant.product_name,
+        variant.code,
+        affixSettings
+      );
       insertItem.run(
         orderId,
         variant.id,
-        variant.product_name,
+        product.name,
         variant.attr_name,
-        variant.code,
+        product.code,
         variant.price,
         cart[String(variant.id)] ?? 1
       );

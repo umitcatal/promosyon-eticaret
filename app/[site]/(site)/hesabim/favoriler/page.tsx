@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { requireUser } from "@/lib/auth";
 import { getFavoriteProducts } from "@/lib/favorites";
+import { getCurrentSiteId } from "@/lib/site-context";
 
 export const instant = false;
 
@@ -13,7 +14,8 @@ export const metadata: Metadata = {
 
 export default async function FavoritesPage() {
   const user = await requireUser("/hesabim/favoriler");
-  const products = getFavoriteProducts(user.id);
+  const siteId = await getCurrentSiteId();
+  const products = getFavoriteProducts(user.id, siteId);
 
   return (
     <>

@@ -244,6 +244,9 @@ function ProductCreateFields({
             placeholder="Örn. Promosyon Kalem"
             required
           />
+          <p className="mt-1 text-xs leading-5 text-zinc-500">
+            Mağazada ürün adının başına marka kodu otomatik eklenir.
+          </p>
         </div>
         <div>
           <label className={labelClass} htmlFor="product-code">
@@ -255,6 +258,9 @@ function ProductCreateFields({
             name="code"
             placeholder="Boş bırakılırsa MAN-<id> üretilir"
           />
+          <p className="mt-1 text-xs leading-5 text-zinc-500">
+            Temel ürün kodu (ön/son ek olmadan) girin.
+          </p>
         </div>
 
         <CategorySelect categories={categories} />
