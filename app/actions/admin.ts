@@ -62,7 +62,9 @@ import {
 import {
   deleteCategoryImage,
   deleteLogoImage,
+  deleteProductImage,
   deleteSliderImage,
+  mirrorProductImages,
   saveCategoryImage,
   saveLogoImage,
   saveSliderImage,
@@ -236,6 +238,10 @@ async function updateManualProduct({
   if (!variantResult.ok) return { error: variantResult.error };
   const variants = variantResult.value;
 
+  const existingProduct = db
+    .prepare("SELECT images FROM products WHERE id = ?")
+    .get(productId) as { images: string | null };
+
   const existingRows = db
     .prepare(
       "SELECT id, images FROM variants WHERE product_id = ? AND source = 'manual' ORDER BY id"
@@ -255,6 +261,28 @@ async function updateManualProduct({
     return { error: `"${code}" kodu başka bir üründe kullanılıyor.` };
   }
 
+  const inputImages = new Set([
+    ...imageResult.value,
+    ...variants.flatMap((variant) => variant.images),
+  ]);
+  let productImages: string[];
+  try {
+    const mirrored = await mirrorProductImages([
+      imageResult.value,
+      ...variants.map((variant) => variant.images),
+    ]);
+    productImages = mirrored[0];
+    variants.forEach((variant, index) => {
+      variant.images = mirrored[index + 1];
+    });
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  const createdImages = [
+    ...productImages,
+    ...variants.flatMap((variant) => variant.images),
+  ].filter((url) => !inputImages.has(url));
+
   try {
     db.transaction(() => {
       db.prepare(
@@ -273,7 +301,7 @@ async function updateManualProduct({
         isHidden,
         metaTitle,
         metaDescription,
-        JSON.stringify(imageResult.value),
+        JSON.stringify(productImages),
         productId
       );
 
@@ -335,15 +363,18 @@ async function updateManualProduct({
       }
     }).immediate();
   } catch (error) {
+    await Promise.all(createdImages.map((url) => deleteProductImage(url)));
     return { error: (error as Error).message };
   }
 
-  const usedImages = new Set(variants.flatMap((variant) => variant.images));
-  const removedImages = existingRows
-    .flatMap((row) => parseImages(row.images))
-    .filter(
-      (url) => isProductImageUrl(url) && !usedImages.has(url)
-    );
+  const usedImages = new Set([
+    ...productImages,
+    ...variants.flatMap((variant) => variant.images),
+  ]);
+  const removedImages = [
+    ...parseImages(existingProduct.images),
+    ...existingRows.flatMap((row) => parseImages(row.images)),
+  ].filter((url) => isProductImageUrl(url) && !usedImages.has(url));
   await deleteUnreferencedProductImages(removedImages);
 
   updateTag("catalog");

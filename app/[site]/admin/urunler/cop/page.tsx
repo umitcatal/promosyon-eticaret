@@ -12,7 +12,7 @@ export const metadata = {
 
 const STATUS_MESSAGES: Record<string, string> = {
   silindi:
-    "Ürün silinenler alanına taşındı. Yanlışlıkla sildiyseniz aşağıdan geri alabilirsiniz.",
+    "Ürün silinenler alanına taşındı ve sunucudaki görselleri diskten silindi. Geri alırsanız ürün görselleri geri gelmez.",
   "geri-alindi": "Ürün geri alındı ve katalogda yeniden yerini aldı.",
 };
 
@@ -82,7 +82,7 @@ export default async function AdminDeletedProductsPage({
         <div>
           <h2 className="text-lg font-bold text-zinc-900">Silinen Ürünler</h2>
           <p className="text-sm text-zinc-500">
-            {deleted.length} silinmiş ürün güvenle saklanıyor
+            {deleted.length} silinmiş ürün kaydı
           </p>
         </div>
         <Link
@@ -159,8 +159,8 @@ export default async function AdminDeletedProductsPage({
               Silinmiş ürün yok
             </p>
             <p className="mt-1 text-sm text-zinc-500">
-              Bir ürünü sildiğinizde burada güvenle saklanır ve tek tıkla geri
-              alabilirsiniz.
+              Bir ürünü sildiğinizde kaydı burada saklanır ve tek tıkla geri
+              alabilirsiniz; sunucudaki görselleri ise silinir.
             </p>
           </div>
         ) : null}

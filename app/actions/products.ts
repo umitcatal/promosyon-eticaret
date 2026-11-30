@@ -7,7 +7,11 @@ import { getCurrentUser, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isProductImageUrl } from "@/lib/image-urls";
 import { nextManualId } from "@/lib/manual-products";
-import { isImageReferenced } from "@/lib/product-images";
+import {
+  deleteUnreferencedProductImages,
+  detachProductLocalImages,
+  isImageReferenced,
+} from "@/lib/product-images";
 import {
   parseProductImageInput,
   parseVariantsPayload,
@@ -15,6 +19,7 @@ import {
 import { slugify } from "@/lib/slug";
 import {
   deleteProductImage,
+  mirrorProductImages,
   saveProductImage,
 } from "@/lib/uploads";
 
@@ -88,6 +93,28 @@ export async function createProductAction(
     }
   }
 
+  const inputImages = new Set([
+    ...imageResult.value,
+    ...variants.flatMap((variant) => variant.images),
+  ]);
+  let productImages: string[];
+  try {
+    const mirrored = await mirrorProductImages([
+      imageResult.value,
+      ...variants.map((variant) => variant.images),
+    ]);
+    productImages = mirrored[0];
+    variants.forEach((variant, index) => {
+      variant.images = mirrored[index + 1];
+    });
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  const createdImages = [
+    ...productImages,
+    ...variants.flatMap((variant) => variant.images),
+  ].filter((url) => !inputImages.has(url));
+
   const isFeatured = formData.get("isFeatured") === "on" ? 1 : 0;
   const isHidden = formData.get("isHidden") === "on" ? 1 : 0;
 
@@ -116,7 +143,7 @@ export async function createProductAction(
         categoryId,
         isFeatured,
         isHidden,
-        JSON.stringify(imageResult.value)
+        JSON.stringify(productImages)
       );
 
       let variantId = nextManualId("variants");
@@ -144,6 +171,7 @@ export async function createProductAction(
       }
     }).immediate();
   } catch (error) {
+    await Promise.all(createdImages.map((url) => deleteProductImage(url)));
     return { error: (error as Error).message };
   }
 
@@ -188,7 +216,11 @@ export async function deleteProductAction(formData: FormData): Promise<void> {
 
   const variantCount = productVariantCount(productId);
 
+  const localImages: string[] = [];
+
   db.transaction(() => {
+    localImages.push(...detachProductLocalImages(productId));
+
     db.prepare(
       `UPDATE products
        SET deleted_at = datetime('now'), deleted_active = active, active = 0,
@@ -202,6 +234,8 @@ export async function deleteProductAction(formData: FormData): Promise<void> {
        VALUES (?, ?, ?, 'delete', ?)`
     ).run(productId, product.name, product.code, variantCount);
   }).immediate();
+
+  await deleteUnreferencedProductImages(localImages);
 
   updateTag("catalog");
   redirect("/admin/urunler/cop?durum=silindi");

@@ -371,6 +371,14 @@ export function saveContentImage(file: File): Promise<string> {
   return saveImage(file, CONTENT_BUCKET);
 }
 
+async function writeProductImage(input: Buffer): Promise<string> {
+  const output = await optimizeImage(input);
+  await mkdir(PRODUCT_BUCKET.dir, { recursive: true });
+  const name = `${randomUUID()}.webp`;
+  await writeFile(path.join(PRODUCT_BUCKET.dir, name), output);
+  return `${PRODUCT_BUCKET.prefix}${name}`;
+}
+
 export async function saveProductImage(file: File): Promise<string> {
   if (!(file instanceof File) || file.size === 0) {
     throw new Error("Lütfen bir görsel seçin.");
@@ -382,13 +390,52 @@ export async function saveProductImage(file: File): Promise<string> {
     throw new Error("Desteklenmeyen görsel formatı (JPEG, PNG, WEBP, GIF, AVIF).");
   }
 
-  const input = Buffer.from(await file.arrayBuffer());
-  const output = await optimizeImage(input);
+  return writeProductImage(Buffer.from(await file.arrayBuffer()));
+}
 
-  await mkdir(PRODUCT_BUCKET.dir, { recursive: true });
-  const name = `${randomUUID()}.webp`;
-  await writeFile(path.join(PRODUCT_BUCKET.dir, name), output);
-  return `${PRODUCT_BUCKET.prefix}${name}`;
+export async function saveProductImageFromUrl(rawUrl: string): Promise<string> {
+  return writeProductImage(await downloadRemoteImage(rawUrl));
+}
+
+const PRODUCT_MIRROR_CONCURRENCY = 4;
+
+// Varyant/ürün görsellerindeki uzak URL'leri sunucuya indirip yerel yollarla değiştirir.
+export async function mirrorProductImages(
+  lists: string[][]
+): Promise<string[][]> {
+  const unique = [...new Set(lists.flat())].filter(
+    (url) => !isProductImageUrl(url)
+  );
+  const resolved = new Map<string, string>();
+  const failures: Error[] = [];
+  const queue = [...unique];
+
+  async function worker(): Promise<void> {
+    for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
+      try {
+        resolved.set(url, await saveProductImageFromUrl(url));
+      } catch (error) {
+        const label = url.length > 90 ? `${url.slice(0, 87)}...` : url;
+        failures.push(new Error(`${label} → ${(error as Error).message}`));
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(PRODUCT_MIRROR_CONCURRENCY, unique.length) },
+      () => worker()
+    )
+  );
+
+  if (failures.length > 0) {
+    await Promise.all(
+      [...resolved.values()].map((url) => deleteProductImage(url))
+    );
+    throw new Error(`Görsel sunucuya indirilemedi. ${failures[0].message}`);
+  }
+
+  return lists.map((list) => list.map((url) => resolved.get(url) ?? url));
 }
 
 export async function deleteProductImage(url: string | null): Promise<void> {

@@ -176,14 +176,20 @@ Admin > Ürünler ekranındaki **Yeni Ürün Ekle** butonuyla beslemeden bağım
 işaretlenir ve `1.000.000.000` ve üzeri pozitif ID alır; XML senkronizasyonu bu
 satırları pasife almaz, kodlarını değiştirmez ve fiyatlarını güncellemez.
 
-- Ürün görselleri virgülle ayrılmış `http(s)` URL'leri olarak
-  `products.images` alanında saklanır.
+- Ürün görselleri virgülle ayrılmış `http(s)` URL'leri olarak girilir; her
+  görsel sunucuya indirilir, en fazla 1600×1600 WebP (kalite 82) olarak
+  `public/uploads/products/` altına yazılır ve `products.images` alanında
+  yerel `/uploads/products/...` yolu saklanır. Varyant URL görselleri için de
+  aynı indirme ve optimizasyon uygulanır.
 - Varyant görselleri URL ve/veya dosya yüklemesiyle eklenir. Yüklenen dosyalar
   `sharp` ile en fazla 1600×1600 WebP (kalite 82) olarak
   `public/uploads/products/` altına yazılır.
 - Ürün detay galerisi önce ürün URL görsellerini, ardından seçili varyantın
   görsellerini tekrarsız gösterir. Ürün kartları ürün görseli yoksa ilk varyant
   görselini kullanır.
+- Bir ürün silindiğinde (çöp) yerel görselleri diskten de silinir ve
+  veritabanındaki yerel görsel yolları temizlenir; geri alma görselleri
+  getirmez. Başka bir ürünün kullandığı görseller korunur.
 - `public/uploads/products/` klasörünü de yedeğe dahil edin.
 
 Şema değişiklikleri (`source`, `images`) uygulama ilk açılışta `ensureColumn`

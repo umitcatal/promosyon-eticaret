@@ -235,7 +235,8 @@ function ManualProductFields({
               placeholder="https://ornek.com/1.jpg, https://ornek.com/2.jpg"
             />
             <p className="mt-1 text-xs text-zinc-400">
-              Yalnızca http(s) adresleri. Varyant görselleri aşağıdan eklenir.
+              Girilen http(s) adresleri sunucuya indirilir ve optimize edilir.
+              Varyant görselleri aşağıdan eklenir.
             </p>
           </div>
 

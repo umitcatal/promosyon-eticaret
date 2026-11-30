@@ -176,7 +176,7 @@ export function parseProductImageInput(
     };
   }
   for (const url of urls) {
-    if (!isValidImageUrl(url)) {
+    if (!isValidImageUrl(url, true)) {
       return { ok: false, error: `Geçersiz görsel URL'si: ${url}` };
     }
   }

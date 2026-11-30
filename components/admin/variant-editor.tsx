@@ -453,6 +453,9 @@ export function VariantEditor({
                   placeholder="https://ornek.com/1.jpg, https://ornek.com/2.jpg"
                   value={variant.imageUrlsText}
                 />
+                <p className="mt-1 text-xs text-zinc-400">
+                  Girilen adresler sunucuya indirilir ve optimize edilir.
+                </p>
               </div>
               <div>
                 <label className={labelClass} htmlFor={inputId}>
