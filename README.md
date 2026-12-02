@@ -43,7 +43,6 @@ tanımlanmalıdır.
 npm run db:sync    # ürün/kategori/görselleri XML'den çeker
 npm run db:admin   # .env.local içindeki ADMIN_* bilgileriyle admin oluşturur
 ```
-
 Alternatif olarak admin hesabını elle oluşturabilirsiniz:
 
 ```bash
@@ -190,6 +189,9 @@ satırları pasife almaz, kodlarını değiştirmez ve fiyatlarını güncelleme
 - Bir ürün silindiğinde (çöp) yerel görselleri diskten de silinir ve
   veritabanındaki yerel görsel yolları temizlenir; geri alma görselleri
   getirmez. Başka bir ürünün kullandığı görseller korunur.
+- Daha önce URL girilerek kaydedilmiş manuel ürün görsellerini tek seferde
+  indirmek için `npm run db:mirror-images` çalıştırın. Script yalnızca
+  `source='manual'` ürünleri ve varyantlarını işler; XML ürünlerine dokunmaz.
 - `public/uploads/products/` klasörünü de yedeğe dahil edin.
 
 Şema değişiklikleri (`source`, `images`) uygulama ilk açılışta `ensureColumn`
@@ -241,6 +243,7 @@ npm run start        # varsayılan port 3000
 | `npm run lint` | ESLint |
 | `npm run db:sync` | XML'den katalog senkronizasyonu |
 | `npm run db:admin` | Admin hesabı oluşturur/günceller |
+| `npm run db:mirror-images` | Manuel ürünlerdeki uzak görsel URL'lerini sunucuya indirir |
 
 ## Fiyatlandırma Notu
 
