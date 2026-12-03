@@ -92,13 +92,13 @@ function Branch({
             className="group flex min-w-0 flex-1 items-baseline gap-3 py-3 pr-1 pl-3.5"
             href={`/kategori/${node.slug}`}
           >
-            <span
+            {/* <span
               className={`w-5 shrink-0 font-mono text-[10px] tracking-[0.12em] transition-colors ${
                 inActivePath ? "text-brass-700" : "text-brass-600"
               }`}
             >
               {ordinal(index)}
-            </span>
+            </span> */}
             <span
               className={`min-w-0 font-display text-[15px] leading-snug font-semibold transition-colors ${
                 inActivePath
@@ -320,13 +320,13 @@ export function CategoryTreeNav({
               className="absolute inset-y-0 left-0 w-0.5 bg-brass-500"
             />
           ) : null}
-          <span
+          {/* <span
             className={`w-5 shrink-0 font-mono text-[10px] tracking-[0.12em] ${
               allActive ? "text-brass-700" : "text-brass-600"
             }`}
           >
             00
-          </span>
+          </span> */}
           <span
             className={`min-w-0 font-display text-[15px] leading-snug font-semibold transition-colors ${
               allActive ? "text-brand-700" : "text-ink group-hover:text-brand-700"

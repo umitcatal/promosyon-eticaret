@@ -79,7 +79,7 @@ export function CategorySidebar({
       >
         <div className="flex max-h-[calc(100vh-8rem)] flex-col">
           <div className="flex shrink-0 items-baseline justify-between gap-3 border-b-2 border-ink pb-3">
-            <p className="eyebrow">Katalog İndeksi</p>
+            <p className="eyebrow">Kategoriler</p>
             <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-muted">
               {total} ürün
             </span>
