@@ -2,7 +2,9 @@ import { GoogleTag } from "@/components/analytics/google-tag";
 import { FavoritesProvider } from "@/components/favorites/favorites-provider";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
+import { SiteLoader } from "@/components/layout/site-loader";
 import { WhatsAppWidget } from "@/components/layout/whatsapp-widget";
+import { getSiteIdentity } from "@/lib/site-settings";
 import {
   getGoogleTagId,
   getSiteLogoUrl,
@@ -31,6 +33,10 @@ export default async function SiteLayout({
       googleEnabled={googleEnabled}
       turnstileSiteKey={getTurnstileSiteKey(siteId)}
     >
+      <SiteLoader
+        logoUrl={logoUrl}
+        siteName={getSiteIdentity(siteId).siteName}
+      />
       <GoogleTag tag={googleTag} />
       <Header />
       <main className="flex flex-1 flex-col">{children}</main>
