@@ -4,7 +4,10 @@ import { DeleteProductButton } from "@/components/admin/delete-product-button";
 import { ProductEditForm } from "@/components/admin/product-edit-form";
 import { db } from "@/lib/db";
 import { descriptionToText, parseImages } from "@/lib/format";
+import { resolveProductDescription } from "@/lib/product-descriptions";
+import { resolveProductSeo } from "@/lib/product-seo";
 import { fetchAdminCategoryOptions } from "@/lib/queries";
+import { getAdminSiteId } from "@/lib/site-request";
 
 export const instant = false;
 
@@ -53,6 +56,17 @@ export default async function AdminProductEditPage({
     .prepare("SELECT * FROM products WHERE id = ? AND deleted_at IS NULL")
     .get(productId) as ProductRow | undefined;
   if (!product) notFound();
+
+  const siteId = await getAdminSiteId();
+  const description = resolveProductDescription(
+    siteId,
+    product.id,
+    product.description
+  );
+  const seo = resolveProductSeo(siteId, product.id, {
+    meta_title: product.meta_title,
+    meta_description: product.meta_description,
+  });
 
   const variants = db
     .prepare(
@@ -124,15 +138,14 @@ export default async function AdminProductEditPage({
           code: product.code,
           slug: product.slug,
           source: product.source,
-          description: product.description,
-          descriptionText: descriptionToText(product.description),
+          descriptionText: descriptionToText(description),
           tags: product.tags,
           category_id: product.category_id,
           categoryName: category?.name ?? null,
           is_featured: product.is_featured,
           is_hidden: product.is_hidden,
-          meta_title: product.meta_title,
-          meta_description: product.meta_description,
+          meta_title: seo.meta_title,
+          meta_description: seo.meta_description,
           images: parseImages(product.images),
         }}
         variants={variants.map((variant) => ({

@@ -36,7 +36,6 @@ type ProductInput = {
   code: string;
   slug: string;
   source: string;
-  description: string | null;
   descriptionText: string;
   tags: string | null;
   category_id: number | null;
@@ -242,14 +241,18 @@ function ManualProductFields({
 
           <div className="md:col-span-2">
             <label className={labelClass} htmlFor="edit-product-description">
-              Açıklama
+              Bu markaya özel açıklama
             </label>
             <textarea
               className={`${inputClass} min-h-24`}
-              defaultValue={product.description ?? ""}
+              defaultValue={product.descriptionText}
               id="edit-product-description"
               name="description"
             />
+            <p className="mt-1 text-xs leading-5 text-zinc-500">
+              Değiştirdiğinizde yalnızca seçili markada saklanır. Diğer marka
+              ortak açıklamayı kullanmaya devam eder.
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-6 md:col-span-2">
@@ -314,7 +317,13 @@ function ManualProductFields({
 function SeoFields({ product }: { product: ProductInput }) {
   return (
     <div className="rounded-2xl border border-zinc-200 bg-white p-5">
-      <p className="text-sm font-semibold text-zinc-800">SEO metinleri</p>
+      <p className="text-sm font-semibold text-zinc-800">
+        Bu markaya özel SEO metinleri
+      </p>
+      <p className="mt-1 text-xs leading-5 text-zinc-500">
+        Boş bırakılan alan ortak SEO metnine döner. SEO açıklamasının başına
+        ürünün bu markadaki kodu otomatik eklenir.
+      </p>
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
           <label className={labelClass} htmlFor="product-meta-title">
@@ -325,7 +334,7 @@ function SeoFields({ product }: { product: ProductInput }) {
             defaultValue={product.meta_title ?? ""}
             id="product-meta-title"
             name="metaTitle"
-            placeholder="Boş bırakılırsa ürün adı kullanılır"
+            placeholder="Boş bırakılırsa ortak başlık kullanılır"
           />
         </div>
         <div>
@@ -337,7 +346,7 @@ function SeoFields({ product }: { product: ProductInput }) {
             defaultValue={product.meta_description ?? ""}
             id="product-meta-description"
             name="metaDescription"
-            placeholder="Boş bırakılırsa ürün açıklamasından üretilir"
+            placeholder="Boş bırakılırsa ortak açıklama kullanılır"
           />
         </div>
       </div>
@@ -374,8 +383,8 @@ function XmlProductForm({
               XML beslemesinden yönetilir
             </p>
             <p className="text-xs text-zinc-500">
-              Ad, kod, açıklama, kategori ve görseller beslemeden gelir; burada
-              düzenlenemez.
+              Ad, kod, kategori ve görseller beslemeden gelir; açıklamayı marka
+              bazında düzenleyebilirsiniz.
             </p>
           </div>
           <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-semibold text-zinc-500">
@@ -395,14 +404,6 @@ function XmlProductForm({
               Adres
             </dt>
             <dd className="text-zinc-700">/urun/{product.slug}</dd>
-          </div>
-          <div className="md:col-span-2">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              Açıklama
-            </dt>
-            <dd className="line-clamp-3 text-zinc-600">
-              {product.descriptionText || "-"}
-            </dd>
           </div>
           {gallery.length > 0 ? (
             <div className="md:col-span-2">
@@ -427,6 +428,23 @@ function XmlProductForm({
             </div>
           ) : null}
         </dl>
+      </div>
+
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <label className={labelClass} htmlFor="xml-product-description">
+          Bu markaya özel açıklama
+        </label>
+        <textarea
+          className={`${inputClass} min-h-24`}
+          defaultValue={product.descriptionText}
+          id="xml-product-description"
+          name="description"
+        />
+        <p className="mt-1 text-xs leading-5 text-zinc-500">
+          Değiştirdiğiniz metin yalnızca seçili markada saklanır ve sonraki XML
+          güncellemelerinden etkilenmez. Alanı boş bırakıp kaydederseniz
+          beslemeden gelen ortak açıklama kullanılır.
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-6 rounded-2xl border border-zinc-200 bg-white p-5">

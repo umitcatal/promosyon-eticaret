@@ -19,6 +19,7 @@ import { RECENTLY_VIEWED_MAX_ITEMS } from "@/lib/recently-viewed";
 import {
   absoluteImages,
   absoluteUrl,
+  formatProductMetaDescription,
   isSafeSlug,
   openGraphBase,
 } from "@/lib/seo";
@@ -44,10 +45,12 @@ export async function generateMetadata({
 
   const product = data.product;
   const title = product.meta_title || product.name;
-  const description =
+  const description = formatProductMetaDescription(
     product.meta_description ||
-    descriptionToText(product.description).slice(0, 160) ||
-    `${product.name} - kurumsal promosyon ürünü.`;
+      descriptionToText(product.description).slice(0, 160) ||
+      `${product.name} - kurumsal promosyon ürünü.`,
+    product.code
+  );
   const canonical = isSafeSlug(slug) ? `/urun/${slug}` : undefined;
   const productImages = parseImages(product.images);
   const variantImages = data.variants.flatMap((variant) =>

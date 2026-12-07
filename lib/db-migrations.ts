@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 1;
+const MIGRATION_VERSION = 3;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -107,6 +107,31 @@ function createBaseTables(db: Db): void {
   );
   insertSite.run(1, "Kurumsal Promo", "1");
   insertSite.run(2, "Kurumsal Promo 2", "2");
+}
+
+function createProductSiteDescriptions(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS product_site_descriptions (
+      site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      description TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (site_id, product_id)
+    );
+  `);
+}
+
+function createProductSiteSeo(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS product_site_seo (
+      site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      meta_title TEXT,
+      meta_description TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (site_id, product_id)
+    );
+  `);
 }
 
 function migrateSettings(db: Db): void {
@@ -411,7 +436,7 @@ export function runMigrations(db: Db): void {
     db.exec("BEGIN IMMEDIATE");
 
     const version = db.pragma("user_version", { simple: true }) as number;
-    if (version < MIGRATION_VERSION) {
+    if (version < 1) {
       createBaseTables(db);
       rebuildPages(db);
       rebuildCollections(db);
@@ -423,8 +448,14 @@ export function runMigrations(db: Db): void {
       cloneSettings(db);
       cloneSiteContent(db);
       createIndexes(db);
-      db.pragma(`user_version = ${MIGRATION_VERSION}`);
     }
+    if (version < 2) {
+      createProductSiteDescriptions(db);
+    }
+    if (version < 3) {
+      createProductSiteSeo(db);
+    }
+    db.pragma(`user_version = ${MIGRATION_VERSION}`);
 
     db.exec("COMMIT");
   } catch (error) {

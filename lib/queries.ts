@@ -12,6 +12,8 @@ import {
   parseHomeWidgetConfig,
 } from "./home-widgets";
 import { normalizeSearchQuery, toLikePattern } from "./search-fold";
+import { resolveProductDescription } from "./product-descriptions";
+import { resolveProductSeo } from "./product-seo";
 import { siteTag } from "./cache-tags";
 import { getCurrentSiteId } from "./site-context";
 import {
@@ -646,6 +648,16 @@ export async function getProductBySlug(slug: string): Promise<{
     .get(slug) as ProductRow | undefined;
   if (!product) return null;
 
+  const description = resolveProductDescription(
+    siteId,
+    product.id,
+    product.description
+  );
+  const seo = resolveProductSeo(siteId, product.id, {
+    meta_title: product.meta_title,
+    meta_description: product.meta_description,
+  });
+
   const variants = db
     .prepare(
       `SELECT * FROM variants
@@ -668,6 +680,9 @@ export async function getProductBySlug(slug: string): Promise<{
   return {
     product: {
       ...product,
+      description,
+      meta_title: seo.meta_title,
+      meta_description: seo.meta_description,
       ...formatProductIdentity(product.name, product.code, affixSettings),
     },
     variants,

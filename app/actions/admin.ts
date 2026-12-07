@@ -26,6 +26,11 @@ import {
   normalizeProductAffixSettings,
   PRODUCT_AFFIX_SETTING_KEY,
 } from "@/lib/product-affix";
+import { saveProductDescriptionOverride } from "@/lib/product-descriptions";
+import {
+  saveProductSeoOverride,
+  type ProductSeoFields,
+} from "@/lib/product-seo";
 import {
   parseProductImageInput,
   parseVariantsPayload,
@@ -128,6 +133,7 @@ export async function updateProductAction(
 ): Promise<AdminActionState> {
   await requireAdmin();
 
+  const siteId = await getAdminSiteId();
   const productId = Number(formData.get("productId"));
   if (!Number.isInteger(productId) || productId <= 0) {
     return { error: "Geçersiz ürün" };
@@ -135,26 +141,45 @@ export async function updateProductAction(
 
   const product = db
     .prepare(
-      "SELECT id, source FROM products WHERE id = ? AND deleted_at IS NULL"
+      `SELECT id, source, description, meta_title, meta_description
+       FROM products WHERE id = ? AND deleted_at IS NULL`
     )
-    .get(productId) as { id: number; source: string } | undefined;
+    .get(productId) as
+    | {
+        id: number;
+        source: string;
+        description: string | null;
+        meta_title: string | null;
+        meta_description: string | null;
+      }
+    | undefined;
   if (!product) {
     return { error: "Ürün bulunamadı." };
   }
 
+  const description = String(formData.get("description") ?? "").trim() || null;
   const isFeatured = formData.get("isFeatured") === "on" ? 1 : 0;
   const isHidden = formData.get("isHidden") === "on" ? 1 : 0;
-  const metaTitle = parseMeta(formData.get("metaTitle"));
-  const metaDescription = parseMeta(formData.get("metaDescription"));
+  const seo: ProductSeoFields = {
+    meta_title: parseMeta(formData.get("metaTitle")),
+    meta_description: parseMeta(formData.get("metaDescription")),
+  };
+  const canonicalSeo: ProductSeoFields = {
+    meta_title: product.meta_title,
+    meta_description: product.meta_description,
+  };
 
   if (product.source === "manual") {
     return updateManualProduct({
+      siteId,
       productId,
+      description,
+      canonicalDescription: product.description,
+      seo,
+      canonicalSeo,
       formData,
       isFeatured,
       isHidden,
-      metaTitle,
-      metaDescription,
     });
   }
 
@@ -166,10 +191,17 @@ export async function updateProductAction(
     const run = db.transaction(() => {
       db.prepare(
         `UPDATE products
-         SET is_featured = ?, is_hidden = ?, meta_title = ?, meta_description = ?,
-             updated_at = datetime('now')
+         SET is_featured = ?, is_hidden = ?, updated_at = datetime('now')
          WHERE id = ?`
-      ).run(isFeatured, isHidden, metaTitle, metaDescription, productId);
+      ).run(isFeatured, isHidden, productId);
+
+      saveProductDescriptionOverride(
+        siteId,
+        productId,
+        description,
+        product.description
+      );
+      saveProductSeoOverride(siteId, productId, seo, canonicalSeo);
 
       const updateVariant = db.prepare(
         `UPDATE variants SET price = ?, price_source = ?, price_updated_at = datetime('now'), is_hidden = ?
@@ -196,19 +228,25 @@ export async function updateProductAction(
 }
 
 async function updateManualProduct({
+  siteId,
   productId,
+  description,
+  canonicalDescription,
+  seo,
+  canonicalSeo,
   formData,
   isFeatured,
   isHidden,
-  metaTitle,
-  metaDescription,
 }: {
+  siteId: number;
   productId: number;
+  description: string | null;
+  canonicalDescription: string | null;
+  seo: ProductSeoFields;
+  canonicalSeo: ProductSeoFields;
   formData: FormData;
   isFeatured: number;
   isHidden: number;
-  metaTitle: string | null;
-  metaDescription: string | null;
 }): Promise<AdminActionState> {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Ürün adı zorunludur." };
@@ -216,7 +254,6 @@ async function updateManualProduct({
   const code = String(formData.get("code") ?? "").trim();
   if (!code) return { error: "Ürün kodu zorunludur." };
 
-  const description = String(formData.get("description") ?? "").trim() || null;
   const tags = String(formData.get("tags") ?? "").trim() || null;
 
   const categoryRaw = String(formData.get("categoryId") ?? "").trim();
@@ -287,23 +324,28 @@ async function updateManualProduct({
     db.transaction(() => {
       db.prepare(
         `UPDATE products
-         SET name = ?, code = ?, description = ?, tags = ?, category_id = ?,
-             is_featured = ?, is_hidden = ?, meta_title = ?, meta_description = ?,
-             images = ?, updated_at = datetime('now')
+         SET name = ?, code = ?, tags = ?, category_id = ?,
+             is_featured = ?, is_hidden = ?, images = ?,
+             updated_at = datetime('now')
          WHERE id = ? AND source = 'manual'`
       ).run(
         name,
         code,
-        description,
         tags,
         categoryId,
         isFeatured,
         isHidden,
-        metaTitle,
-        metaDescription,
         JSON.stringify(productImages),
         productId
       );
+
+      saveProductDescriptionOverride(
+        siteId,
+        productId,
+        description,
+        canonicalDescription
+      );
+      saveProductSeoOverride(siteId, productId, seo, canonicalSeo);
 
       let nextId = nextManualId("variants");
       const updateVariant = db.prepare(

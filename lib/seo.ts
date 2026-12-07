@@ -63,3 +63,22 @@ export function absoluteImages(
     .map((url) => absoluteUrl(baseUrl, url))
     .filter((url): url is string => url !== null);
 }
+
+function containsStandaloneCode(text: string, code: string): boolean {
+  const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^A-Za-z0-9-])${escaped}(?=$|[^A-Za-z0-9-])`, "i").test(
+    text
+  );
+}
+
+export function formatProductMetaDescription(
+  description: string,
+  code: string
+): string {
+  const text = description.trim();
+  const productCode = code.trim();
+  if (!productCode) return text;
+  if (!text) return productCode;
+  if (containsStandaloneCode(text, productCode)) return text;
+  return `${productCode} | ${text}`;
+}
