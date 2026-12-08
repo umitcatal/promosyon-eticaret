@@ -59,10 +59,11 @@ export function proxy(request: NextRequest) {
   const host =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   // Next, mutlak rewrite hedefini origin'e göre dış istek sayıp kendine
-  // yeniden gönderebilir; bu iç istek aşağıda işaretlenir. Önek kuralı bu
-  // istekte tekrar 301 üretirse canonical adresle sonsuz döngü oluşur.
+  // yeniden gönderebilir. Bu iç istek yalnızca render edilir; aksi halde
+  // önek kuralı 301, 404 rewrite'ı da kendini sonsuz yeniden yazar.
   const isInternalRewrite =
     request.headers.get("x-site-rewrite") === "1";
+  if (isInternalRewrite) return NextResponse.next();
 
   // Tanımlı alan adları dışındaki genel erişim, aynı içeriğin kopya bir
   // adreste servis edilmesini önlemek için production'da kapatılır.
@@ -119,18 +120,15 @@ export function proxy(request: NextRequest) {
       rest.startsWith("/hesabim/");
 
     // Yönetim/hesap yolları site önekiyle çalışmaya devam eder; mağaza
-    // yolları ise canonical alan adına kalıcı olarak yönlendirilir. İç
-    // rewrite isteği yönlendirilmez, doğrudan render edilir.
-    if (prefixSiteId !== null && !isAccountArea && !isInternalRewrite) {
+    // yolları ise canonical alan adına kalıcı olarak yönlendirilir.
+    if (prefixSiteId !== null && !isAccountArea) {
       const target = new URL(rest || "/", getSiteBaseUrl(prefixSiteId));
       target.search = search;
       return NextResponse.redirect(target, 301);
     }
 
     const response = NextResponse.next();
-    if (!isInternalRewrite) {
-      response.headers.set("X-Robots-Tag", "noindex, nofollow");
-    }
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
     return response;
   }
 
