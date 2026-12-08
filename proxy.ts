@@ -137,11 +137,22 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
 
+  // Rewrite göreli kalmalı; Next iç yönlendirmeyi X-Forwarded-Proto'dan
+  // türettiği protokolle karşılaştırır. Protokol uyuşmazsa rewrite dış istek
+  // sayılır, sayfa kendine yeniden gönderilir ve önek kuralıyla sonsuz 301
+  // döngüsü oluşur (nginx https'te X-Forwarded-Proto: https gönderir).
+  const proto = request.headers
+    .get("x-forwarded-proto")
+    ?.toLowerCase()
+    .includes("https")
+    ? "https:"
+    : request.nextUrl.protocol;
+
   const target = new URL(
     `/${siteId}${pathname === "/" ? "" : pathname}`,
     request.url
   );
-  target.protocol = "http:";
+  target.protocol = proto;
   target.search = search;
 
   const headers = new Headers(request.headers);
