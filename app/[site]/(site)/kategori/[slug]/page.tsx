@@ -39,6 +39,8 @@ export async function generateMetadata({
   const identity = getSiteIdentity(siteId);
   const baseUrl = getSiteBaseUrl(siteId);
   const baseOg = openGraphBase(baseUrl, identity);
+  const products = await getProductsByCategorySlug(slug, {});
+  const hasProducts = (products?.total ?? 0) > 0;
 
   const { category } = data;
   const title = category.meta_title || `${category.name} Ürünleri`;
@@ -51,6 +53,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    robots: hasProducts ? undefined : { index: false, follow: true },
     alternates: canonical ? { canonical } : undefined,
     openGraph: {
       ...baseOg,
@@ -102,7 +105,7 @@ async function CategoryContent({
   parent,
   searchParams,
 }: {
-  category: Category;
+  category: Category & { description: string | null };
   parent: Category | null;
   searchParams: Promise<SearchParams>;
 }) {
@@ -123,6 +126,12 @@ async function CategoryContent({
         meta={`${products.total} ürün · sayfa ${String(products.page).padStart(2, "0")}`}
         title={category.name}
       />
+
+      {category.description ? (
+        <p className="mt-6 max-w-3xl text-sm leading-7 text-ink-muted">
+          {category.description}
+        </p>
+      ) : null}
 
       <div className="mt-8">
         <ProductGrid products={products.items} />

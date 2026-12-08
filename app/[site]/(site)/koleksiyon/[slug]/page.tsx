@@ -36,9 +36,12 @@ export async function generateMetadata({
   const siteId = await getCurrentSiteId();
   const identity = getSiteIdentity(siteId);
   const baseUrl = getSiteBaseUrl(siteId);
+  const products = await getCollectionProductsBySlug(slug, {});
+  const hasProducts = (products?.total ?? 0) > 0;
 
-  const title = collection.name;
+  const title = collection.meta_title || collection.name;
   const description =
+    collection.meta_description ||
     collection.description ||
     `${collection.name} koleksiyonundaki kurumsal promosyon ürünleri. Toplu alım ve logo baskı için teklif alın.`;
   const canonical = isSafeSlug(slug) ? `/koleksiyon/${slug}` : undefined;
@@ -46,6 +49,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    robots: hasProducts ? undefined : { index: false, follow: true },
     alternates: canonical ? { canonical } : undefined,
     openGraph: {
       ...openGraphBase(baseUrl, identity),
@@ -105,6 +109,12 @@ async function CollectionContent({
         meta={`${data.total} ürün · sayfa ${String(data.page).padStart(2, "0")}`}
         title={data.collection.name}
       />
+
+      {data.collection.description ? (
+        <p className="mt-6 max-w-3xl text-sm leading-7 text-ink-muted">
+          {data.collection.description}
+        </p>
+      ) : null}
 
       <div className="mt-8">
         <ProductGrid

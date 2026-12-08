@@ -5,6 +5,7 @@ import { ProductCreateDialog } from "@/components/admin/product-create-dialog";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/format";
 import { fetchAdminCategoryOptions } from "@/lib/queries";
+import { getAdminSiteId } from "@/lib/site-request";
 
 export const instant = false;
 
@@ -21,6 +22,7 @@ type ProductAdminRow = {
   source: string;
   is_featured: number;
   is_hidden: number;
+  has_site_override: number;
   active: number;
   category_name: string | null;
   variant_count: number;
@@ -32,6 +34,7 @@ export default async function AdminProductsPage({
   searchParams,
 }: PageProps<"/[site]/admin/urunler">) {
   const params = await searchParams;
+  const siteId = await getAdminSiteId();
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const page = Number(params.sayfa ?? "1") || 1;
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
@@ -51,18 +54,24 @@ export default async function AdminProductsPage({
 
   const rows = db
     .prepare(
-      `SELECT p.id, p.code, p.name, p.source, p.is_featured, p.is_hidden,
+      `SELECT p.id, p.code, p.name, p.source,
+        COALESCE(psv.is_featured, p.is_featured) AS is_featured,
+        COALESCE(psv.is_hidden, p.is_hidden) AS is_hidden,
+        (psv.is_hidden IS NOT NULL OR psv.is_featured IS NOT NULL)
+          AS has_site_override,
         p.active, c.name AS category_name,
         (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
         (SELECT MIN(v.price) FROM variants v WHERE v.product_id = p.id AND v.price IS NOT NULL) AS min_price,
         (SELECT MAX(v.price) FROM variants v WHERE v.product_id = p.id AND v.price IS NOT NULL) AS max_price
        FROM products p
        LEFT JOIN categories c ON c.id = p.category_id
+       LEFT JOIN product_site_visibility psv
+         ON psv.product_id = p.id AND psv.site_id = ?
        WHERE ${condition}
        ORDER BY p.id DESC
        LIMIT ? OFFSET ?`
     )
-    .all(...filterParams, PAGE_SIZE, offset) as ProductAdminRow[];
+    .all(siteId, ...filterParams, PAGE_SIZE, offset) as ProductAdminRow[];
 
   const deletedTotal = (
     db
@@ -168,6 +177,11 @@ export default async function AdminProductsPage({
                       {row.is_featured ? (
                         <span className="rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700">
                           Öne Çıkan
+                        </span>
+                      ) : null}
+                      {row.has_site_override ? (
+                        <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                          Siteye özel
                         </span>
                       ) : null}
                       {!row.active ? (

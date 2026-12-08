@@ -94,6 +94,64 @@ export function resolveSiteIdByHost(
   return getDefaultSiteId();
 }
 
+export function hasConfiguredHosts(): boolean {
+  return getHostMap().size > 0;
+}
+
+export function isConfiguredHost(
+  hostHeader: string | null | undefined
+): boolean {
+  const map = getHostMap();
+  if (map.size === 0) return false;
+
+  return String(hostHeader ?? "")
+    .split(",")
+    .map((host) => normalizeHost(host))
+    .some((host) => map.has(host));
+}
+
+export function isLoopbackHost(
+  hostHeader: string | null | undefined
+): boolean {
+  const first = String(hostHeader ?? "").split(",")[0] ?? "";
+  const host = normalizeHost(first);
+  return (
+    host === "localhost" ||
+    host === "::1" ||
+    host === "[::1]" ||
+    /^127\./.test(host) ||
+    host === "0.0.0.0"
+  );
+}
+
+/**
+ * Production'da her site için alan adı ve mutlak URL bekler. Eksik yapılandırma
+ * canonical/sitemap adreslerini localhost'a düşürdüğü için boot'ta görünür
+ * şekilde raporlanır; istekler bu yüzden düşürülmez.
+ */
+export function validateSiteConfiguration(): string[] {
+  if (process.env.NODE_ENV !== "production") return [];
+
+  const problems: string[] = [];
+  const hostIds = new Set(getHostMap().values());
+  const urlIds = new Set(getUrlMap().keys());
+
+  for (const id of getSiteIds()) {
+    if (!urlIds.has(id)) {
+      problems.push(
+        `SITE_URLS: site ${id} için mutlak adres yok; canonical ve sitemap yerel adrese düşer.`
+      );
+    }
+    if (!hostIds.has(id)) {
+      problems.push(
+        `SITE_HOSTS: site ${id} için alan adı yok; bu site varsayılan siteye düşer.`
+      );
+    }
+  }
+
+  return problems;
+}
+
 function getUrlMap(): Map<number, string> {
   if (urlMapCache) return urlMapCache;
 

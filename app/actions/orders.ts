@@ -8,6 +8,7 @@ import { getCart, saveCart } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { sendOrderQuoteEmail } from "@/lib/mail";
 import { formatProductIdentity } from "@/lib/product-affix";
+import { siteVisibleWhere } from "@/lib/product-visibility";
 import { getRequestSiteId } from "@/lib/site-request";
 import { getProductAffixSettings } from "@/lib/site-settings";
 
@@ -83,7 +84,7 @@ export async function createOrderAction(
        JOIN products p ON p.id = v.product_id
        WHERE v.id IN (${placeholders})
          AND v.active = 1 AND v.is_hidden = 0
-         AND p.active = 1 AND p.is_hidden = 0`
+         AND p.active = 1 AND ${siteVisibleWhere(siteId, "p")}`
     )
     .all(...variantIds) as CartVariant[];
 

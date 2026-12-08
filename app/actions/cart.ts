@@ -4,12 +4,27 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCart, saveCart } from "@/lib/cart";
+import { siteVisibleWhere } from "@/lib/product-visibility";
 import { MAX_QUANTITY_PER_ITEM } from "@/lib/quantity";
+import { getRequestSiteId } from "@/lib/site-request";
 
 const addSchema = z.object({
   variantId: z.coerce.number().int().positive(),
   quantity: z.coerce.number().int().min(1).max(MAX_QUANTITY_PER_ITEM),
 });
+
+async function isVariantAvailable(variantId: number): Promise<boolean> {
+  const siteId = await getRequestSiteId();
+  const row = db
+    .prepare(
+      `SELECT v.id FROM variants v
+       JOIN products p ON p.id = v.product_id
+       WHERE v.id = ? AND v.active = 1 AND v.is_hidden = 0
+         AND p.active = 1 AND ${siteVisibleWhere(siteId, "p")}`
+    )
+    .get(variantId);
+  return Boolean(row);
+}
 
 export async function addToCartAction(formData: FormData): Promise<void> {
   const parsed = addSchema.safeParse({
@@ -18,12 +33,7 @@ export async function addToCartAction(formData: FormData): Promise<void> {
   });
   if (!parsed.success) return;
 
-  const variant = db
-    .prepare(
-      "SELECT id FROM variants WHERE id = ? AND active = 1 AND is_hidden = 0"
-    )
-    .get(parsed.data.variantId) as { id: number } | undefined;
-  if (!variant) return;
+  if (!(await isVariantAvailable(parsed.data.variantId))) return;
 
   const cart = await getCart();
   const key = String(parsed.data.variantId);
@@ -44,6 +54,12 @@ export async function updateCartItemAction(formData: FormData): Promise<void> {
 
   const cart = await getCart();
   const key = String(parsed.data.variantId);
+  if (!(await isVariantAvailable(parsed.data.variantId))) {
+    delete cart[key];
+    await saveCart(cart);
+    refresh();
+    return;
+  }
   if (parsed.data.quantity <= 0) {
     delete cart[key];
   } else {

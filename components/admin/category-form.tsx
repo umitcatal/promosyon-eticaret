@@ -23,7 +23,26 @@ export type CategoryAdminRow = {
   meta_description: string | null;
   parent_name: string | null;
   product_count: number;
+  site_name: string | null;
+  site_description: string | null;
+  site_image_url: string | null;
+  site_meta_title: string | null;
+  site_meta_description: string | null;
+  site_show_on_home: number | null;
+  site_sort_order: number | null;
 };
+
+export function hasSiteOverride(row: CategoryAdminRow): boolean {
+  return (
+    row.site_name !== null ||
+    row.site_description !== null ||
+    row.site_image_url !== null ||
+    row.site_meta_title !== null ||
+    row.site_meta_description !== null ||
+    row.site_show_on_home !== null ||
+    row.site_sort_order !== null
+  );
+}
 
 const fileInputClass =
   "block w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-900 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-zinc-700";
@@ -127,6 +146,8 @@ function CategoryFormFields({
 }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
+  const [sitePreview, setSitePreview] = useState<string | null>(null);
+  const [siteRemoveImage, setSiteRemoveImage] = useState(false);
 
   const parentChoices = useMemo(
     () =>
@@ -143,7 +164,16 @@ function CategoryFormFields({
     };
   }, [preview]);
 
+  useEffect(() => {
+    return () => {
+      if (sitePreview) URL.revokeObjectURL(sitePreview);
+    };
+  }, [sitePreview]);
+
   const imageSrc = preview ?? (removeImage ? null : category.image_url);
+  const siteImageSrc =
+    sitePreview ??
+    (siteRemoveImage ? null : category.site_image_url ?? category.image_url);
   const initial =
     category.name.trim().charAt(0).toLocaleUpperCase("tr") || "?";
   const imageInputId = `category-image-${category.id}`;
@@ -152,6 +182,12 @@ function CategoryFormFields({
     const file = event.target.files?.[0] ?? null;
     setPreview(file ? URL.createObjectURL(file) : null);
     if (file) setRemoveImage(false);
+  }
+
+  function handleSiteFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    setSitePreview(file ? URL.createObjectURL(file) : null);
+    if (file) setSiteRemoveImage(false);
   }
 
   return (
@@ -362,6 +398,184 @@ function CategoryFormFields({
               id={`category-meta-description-${category.id}`}
               name="metaDescription"
               placeholder="Boş bırakılırsa otomatik açıklama kullanılır"
+            />
+          </div>
+        </div>
+      </details>
+
+      <details className="lg:col-span-6 rounded-xl border border-orange-200 bg-orange-50/40 px-3 py-2">
+        <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold uppercase tracking-wide text-orange-700">
+          Bu site için farklar
+          {hasSiteOverride(category) ? (
+            <span className="rounded-full bg-orange-600 px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-white">
+              site içeriği var
+            </span>
+          ) : null}
+        </summary>
+        <p className="mt-2 text-xs text-orange-800/80">
+          Boş bırakılan alanlar diğer sitelerle ortak (varsayılan) değeri
+          kullanır. Görseli bu sitede kaldırmak için kutuyu işaretleyin.
+        </p>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div>
+            <label
+              className={labelClass}
+              htmlFor={`category-site-name-${category.id}`}
+            >
+              Site kategori adı
+            </label>
+            <input
+              className={inputClass}
+              defaultValue={category.site_name ?? ""}
+              id={`category-site-name-${category.id}`}
+              name="siteName"
+              placeholder={category.name}
+            />
+          </div>
+          <div>
+            <label
+              className={labelClass}
+              htmlFor={`category-site-sort-${category.id}`}
+            >
+              Site sırası
+            </label>
+            <input
+              className={inputClass}
+              defaultValue={
+                category.site_sort_order === null
+                  ? ""
+                  : String(category.site_sort_order)
+              }
+              id={`category-site-sort-${category.id}`}
+              name="siteSortOrder"
+              placeholder={String(category.sort_order)}
+              type="number"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label
+              className={labelClass}
+              htmlFor={`category-site-description-${category.id}`}
+            >
+              Site açıklaması
+            </label>
+            <textarea
+              className={`${inputClass} min-h-20`}
+              defaultValue={category.site_description ?? ""}
+              id={`category-site-description-${category.id}`}
+              name="siteDescription"
+              placeholder="Kategori sayfasında görünen kısa açıklama (bu siteye özel)"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label
+              className={labelClass}
+              htmlFor={`category-site-image-${category.id}`}
+            >
+              Site görseli
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              {siteImageSrc ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  alt={`${category.name} site görseli`}
+                  className="h-16 w-16 shrink-0 rounded-lg border border-orange-200 object-cover"
+                  src={siteImageSrc}
+                />
+              ) : (
+                <div
+                  aria-label={`${category.name} için görsel yok`}
+                  className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-white text-xl font-bold text-orange-200"
+                  role="img"
+                >
+                  {initial}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <input
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  className={fileInputClass}
+                  id={`category-site-image-${category.id}`}
+                  name="siteImage"
+                  onChange={handleSiteFileChange}
+                  type="file"
+                />
+                {category.site_image_url && !sitePreview ? (
+                  <label className="mt-2 flex items-center gap-2 text-xs font-medium text-zinc-700">
+                    <input
+                      checked={siteRemoveImage}
+                      className="h-4 w-4 accent-orange-600"
+                      name="siteRemoveImage"
+                      onChange={(event) =>
+                        setSiteRemoveImage(event.target.checked)
+                      }
+                      type="checkbox"
+                    />
+                    Site görselini kaldır (varsayılana dön)
+                  </label>
+                ) : null}
+                <p className="mt-1 text-xs text-zinc-400">
+                  {category.site_image_url
+                    ? "Bu siteye özel görsel kullanılıyor."
+                    : "Boşsa varsayılan kategori görseli kullanılır."}
+                </p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label
+              className={labelClass}
+              htmlFor={`category-site-show-home-${category.id}`}
+            >
+              Ana sayfa görünürlüğü
+            </label>
+            <select
+              className={inputClass}
+              defaultValue={
+                category.site_show_on_home === null
+                  ? ""
+                  : category.site_show_on_home === 1
+                    ? "on"
+                    : "off"
+              }
+              id={`category-site-show-home-${category.id}`}
+              name="siteShowOnHome"
+            >
+              <option value="">
+                Varsayılan ({category.show_on_home === 1 ? "göster" : "gizle"})
+              </option>
+              <option value="on">Göster</option>
+              <option value="off">Gizle</option>
+            </select>
+          </div>
+          <div>
+            <label
+              className={labelClass}
+              htmlFor={`category-site-meta-title-${category.id}`}
+            >
+              Site SEO başlığı
+            </label>
+            <input
+              className={inputClass}
+              defaultValue={category.site_meta_title ?? ""}
+              id={`category-site-meta-title-${category.id}`}
+              name="siteMetaTitle"
+              placeholder={category.meta_title ?? `${category.name} Ürünleri`}
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label
+              className={labelClass}
+              htmlFor={`category-site-meta-description-${category.id}`}
+            >
+              Site SEO açıklaması
+            </label>
+            <textarea
+              className={`${inputClass} min-h-20`}
+              defaultValue={category.site_meta_description ?? ""}
+              id={`category-site-meta-description-${category.id}`}
+              name="siteMetaDescription"
+              placeholder="Boşsa varsayılan açıklama kullanılır"
             />
           </div>
         </div>

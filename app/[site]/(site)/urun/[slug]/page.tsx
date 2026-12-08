@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import { Breadcrumb, type Crumb } from "@/components/catalog/catalog-chrome";
+import { JsonLd } from "@/components/seo/json-ld";
 import {
   ProductDetail,
   type ProductDetailVariant,
@@ -26,6 +27,7 @@ import {
 import { getCurrentSiteId } from "@/lib/site-context";
 import { getSiteIdentity } from "@/lib/site-settings";
 import { getSiteBaseUrl } from "@/lib/sites";
+import { breadcrumbJsonLd, productJsonLd } from "@/lib/structured-data";
 
 export async function generateMetadata({
   params,
@@ -117,6 +119,9 @@ async function ProductContent({
   const data = await getProductBySlug(slug);
   if (!data) notFound();
 
+  const siteId = await getCurrentSiteId();
+  const baseUrl = getSiteBaseUrl(siteId);
+
   const { product, variants, category, parent } = data;
   const productImages = parseImages(product.images);
   const [whatsapp, quoteContact] = await Promise.all([
@@ -140,10 +145,7 @@ async function ProductContent({
     .map((tag) => tag.trim())
     .filter(Boolean);
 
-  const shareUrl = absoluteUrl(
-    getSiteBaseUrl(await getCurrentSiteId()),
-    `/urun/${product.slug}`
-  );
+  const shareUrl = absoluteUrl(baseUrl, `/urun/${product.slug}`);
 
   const crumbs: Crumb[] = [
     { href: "/", label: "Ana Sayfa" },
@@ -154,8 +156,31 @@ async function ProductContent({
     { label: product.name },
   ];
 
+  const siteIdentity = getSiteIdentity(siteId);
+
   return (
     <div>
+      <JsonLd
+        data={[
+          productJsonLd({
+            baseUrl,
+            name: product.name,
+            description: description.slice(0, 500),
+            sku: product.code,
+            image: productImages[0] ?? null,
+            urlPath: `/urun/${product.slug}`,
+            brandName: siteIdentity.siteName,
+            categoryName: category?.name ?? null,
+          }),
+          breadcrumbJsonLd(
+            baseUrl,
+            crumbs.map((crumb) => ({
+              name: crumb.label,
+              href: crumb.href ?? `/urun/${product.slug}`,
+            }))
+          ),
+        ]}
+      />
       <Breadcrumb items={crumbs} />
 
       <header className="mt-7 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">

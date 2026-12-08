@@ -115,6 +115,15 @@ export async function saveCollectionAction(
     return { error: "Açıklama en fazla 1000 karakter olabilir." };
   }
 
+  const metaTitle = textOrNull(formData.get("metaTitle"));
+  if (metaTitle && metaTitle.length > 160) {
+    return { error: "SEO başlığı en fazla 160 karakter olabilir." };
+  }
+  const metaDescription = textOrNull(formData.get("metaDescription"));
+  if (metaDescription && metaDescription.length > 320) {
+    return { error: "SEO açıklaması en fazla 320 karakter olabilir." };
+  }
+
   const active = formData.get("active") === "on" ? 1 : 0;
   const includeChildren =
     formData.get("includeChildren") === "on" ? 1 : 0;
@@ -148,7 +157,8 @@ export async function saveCollectionAction(
         db.prepare(
           `UPDATE collections
            SET name = ?, slug = ?, description = ?, active = ?,
-               include_children = ?, updated_at = datetime('now')
+               include_children = ?, meta_title = ?, meta_description = ?,
+               updated_at = datetime('now')
            WHERE id = ? AND site_id = ?`
         ).run(
           name,
@@ -156,15 +166,29 @@ export async function saveCollectionAction(
           description,
           active,
           includeChildren,
+          metaTitle,
+          metaDescription,
           collectionId,
           siteId
         );
       } else {
         const result = db
           .prepare(
-            "INSERT INTO collections (site_id, name, slug, description, active, include_children) VALUES (?, ?, ?, ?, ?, ?)"
+            `INSERT INTO collections
+               (site_id, name, slug, description, active, include_children,
+                meta_title, meta_description)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
           )
-          .run(siteId, name, slug, description, active, includeChildren);
+          .run(
+            siteId,
+            name,
+            slug,
+            description,
+            active,
+            includeChildren,
+            metaTitle,
+            metaDescription
+          );
         savedId = Number(result.lastInsertRowid);
       }
 

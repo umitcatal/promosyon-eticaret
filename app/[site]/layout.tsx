@@ -3,9 +3,15 @@ import { Fraunces, Geist, Geist_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { site as siteParam } from "next/root-params";
 import { MotionBridge } from "@/components/motion/motion-bridge";
+import { JsonLd } from "@/components/seo/json-ld";
+import { readSiteContact } from "@/lib/quote-contact";
 import { getSiteIds, getSiteBaseUrl, parseSiteId } from "@/lib/sites";
 import { getSiteIdentity } from "@/lib/site-settings";
 import { readSiteTheme } from "@/lib/site-theme";
+import {
+  organizationJsonLd,
+  websiteJsonLd,
+} from "@/lib/structured-data";
 import { themeColor, themeCssVariables } from "@/lib/theme";
 import "../globals.css";
 
@@ -99,6 +105,9 @@ export default async function RootLayout({
 }: LayoutProps<"/[site]">) {
   const siteId = await resolveSiteId();
   const theme = readSiteTheme(siteId);
+  const identity = getSiteIdentity(siteId);
+  const baseUrl = getSiteBaseUrl(siteId);
+  const contact = readSiteContact(siteId);
 
   return (
     <html
@@ -110,6 +119,12 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="flex min-h-full flex-col bg-paper text-ink">
+        <JsonLd
+          data={[
+            organizationJsonLd(identity, baseUrl, contact),
+            websiteJsonLd(identity, baseUrl),
+          ]}
+        />
         <MotionBridge>{children}</MotionBridge>
       </body>
     </html>

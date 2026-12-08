@@ -11,9 +11,18 @@ import {
   isHomeWidgetType,
   parseHomeWidgetConfig,
 } from "./home-widgets";
-import { normalizeSearchQuery, toLikePattern } from "./search-fold";
+import { foldTr, normalizeSearchQuery, toLikePattern } from "./search-fold";
 import { resolveProductDescription } from "./product-descriptions";
 import { resolveProductSeo } from "./product-seo";
+import {
+  siteFeaturedExpr,
+  siteVisibleWhere,
+} from "./product-visibility";
+import {
+  applyCategorySiteContent,
+  getCategorySiteContentMap,
+  type CategoryWithContent,
+} from "./category-site-content";
 import { siteTag } from "./cache-tags";
 import { getCurrentSiteId } from "./site-context";
 import {
@@ -94,14 +103,14 @@ const FORMATTED_PRODUCT_CODE_SQL = `CASE ?
   ELSE p.code
 END`;
 
-const PRODUCT_SEARCH_WHERE = `p.active = 1 AND p.is_hidden = 0 AND (
-  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'
+function productSearchWhere(siteId: number, includeTags = false): string {
+  const tagsClause = includeTags
+    ? " OR tr_fold(p.tags) LIKE ? ESCAPE '\\'"
+    : "";
+  return `p.active = 1 AND ${siteVisibleWhere(siteId, "p")} AND (
+  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'${tagsClause}
 )`;
-
-const PRODUCT_SEARCH_WHERE_WITH_TAGS = `p.active = 1 AND p.is_hidden = 0 AND (
-  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'
-  OR tr_fold(p.tags) LIKE ? ESCAPE '\\'
-)`;
+}
 
 function productSearchParams(
   pattern: string,
@@ -177,10 +186,23 @@ const COLLECTION_MEMBERS_CTE_WITH_CHILDREN = `
       )
   )`;
 
-function collectionMembersCte(includeChildren: boolean): string {
-  return includeChildren
-    ? COLLECTION_MEMBERS_CTE_WITH_CHILDREN
-    : COLLECTION_MEMBERS_CTE;
+function collectionMembersCte(includeChildren: boolean, siteId: number): string {
+  const withChildren = COLLECTION_MEMBERS_CTE_WITH_CHILDREN.replace(
+    "p.is_hidden = 0",
+    siteVisibleWhere(siteId, "p")
+  );
+  const plain = COLLECTION_MEMBERS_CTE.replace(
+    "p.is_hidden = 0",
+    siteVisibleWhere(siteId, "p")
+  );
+  return includeChildren ? withChildren : plain;
+}
+
+function collectionMembersWhere(siteId: number): string {
+  return COLLECTION_MEMBERS_WHERE.replace(
+    "p.is_hidden = 0",
+    siteVisibleWhere(siteId, "p")
+  );
 }
 
 const COLLECTION_MEMBERS_WHERE = `
@@ -243,21 +265,40 @@ function mapSearchProductRow(
   };
 }
 
-function fetchCategoryNodes(): CategoryNode[] {
+function fetchResolvedCategories(siteId: number): CategoryWithContent[] {
   const rows = db
-    .prepare(
-      "SELECT * FROM categories WHERE active = 1 ORDER BY sort_order, name"
-    )
+    .prepare("SELECT * FROM categories WHERE active = 1")
     .all() as Category[];
+  const overrides = getCategorySiteContentMap(siteId);
+  const resolved = rows.map((row) =>
+    applyCategorySiteContent(row, overrides.get(row.id))
+  );
+  resolved.sort(
+    (a, b) =>
+      a.sort_order - b.sort_order || a.name.localeCompare(b.name, "tr")
+  );
+  return resolved;
+}
 
-  const byParent = new Map<number | null, Category[]>();
-  for (const row of rows) {
+type CategoryNodeWithContent = Omit<CategoryNode, "children"> & {
+  description: string | null;
+  children: CategoryNodeWithContent[];
+};
+
+function buildCategoryNodes(
+  categories: CategoryWithContent[]
+): CategoryNodeWithContent[] {
+  const byParent = new Map<number | null, CategoryWithContent[]>();
+  for (const row of categories) {
     const list = byParent.get(row.parent_id) ?? [];
     list.push(row);
     byParent.set(row.parent_id, list);
   }
 
-  function build(parentId: number | null, seen: Set<number>): CategoryNode[] {
+  function build(
+    parentId: number | null,
+    seen: Set<number>
+  ): CategoryNodeWithContent[] {
     const list = byParent.get(parentId) ?? [];
     return list
       .filter((row) => !seen.has(row.id))
@@ -272,27 +313,29 @@ function fetchCategoryNodes(): CategoryNode[] {
 
 export async function getCategoryTree(): Promise<CategoryNode[]> {
   "use cache";
+  const siteId = await getCurrentSiteId();
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "catalog"));
 
-  return fetchCategoryNodes();
+  return buildCategoryNodes(fetchResolvedCategories(siteId));
 }
 
 export async function getHomeCategoryTree(): Promise<CategoryNode[]> {
   "use cache";
+  const siteId = await getCurrentSiteId();
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "catalog"));
 
-  const selected: CategoryNode[] = [];
+  const selected: CategoryNodeWithContent[] = [];
 
-  function collect(nodes: CategoryNode[]): void {
+  function collect(nodes: CategoryNodeWithContent[]): void {
     for (const node of nodes) {
       if (node.show_on_home === 1) selected.push(node);
       collect(node.children);
     }
   }
 
-  collect(fetchCategoryNodes());
+  collect(buildCategoryNodes(fetchResolvedCategories(siteId)));
   return selected;
 }
 
@@ -301,27 +344,25 @@ export async function getCategorySidebarTree(): Promise<{
   total: number;
 }> {
   "use cache";
+  const siteId = await getCurrentSiteId();
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "catalog"));
 
-  const rows = db
-    .prepare(
-      "SELECT * FROM categories WHERE active = 1 ORDER BY sort_order, name"
-    )
-    .all() as Category[];
+  const categories = fetchResolvedCategories(siteId);
 
   const counts = new Map<number, number>();
   const countRows = db
     .prepare(
-      `SELECT category_id, COUNT(*) AS total FROM products
-       WHERE active = 1 AND is_hidden = 0 AND category_id IS NOT NULL
-       GROUP BY category_id`
+      `SELECT p.category_id, COUNT(*) AS total FROM products p
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
+         AND p.category_id IS NOT NULL
+       GROUP BY p.category_id`
     )
     .all() as { category_id: number; total: number }[];
   for (const row of countRows) counts.set(row.category_id, row.total);
 
-  const byParent = new Map<number | null, Category[]>();
-  for (const row of rows) {
+  const byParent = new Map<number | null, CategoryWithContent[]>();
+  for (const row of categories) {
     const list = byParent.get(row.parent_id) ?? [];
     list.push(row);
     byParent.set(row.parent_id, list);
@@ -349,7 +390,8 @@ export async function getCategorySidebarTree(): Promise<{
 
   const totalRow = db
     .prepare(
-      "SELECT COUNT(*) AS total FROM products WHERE active = 1 AND is_hidden = 0"
+      `SELECT COUNT(*) AS total FROM products p
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}`
     )
     .get() as { total: number };
 
@@ -515,23 +557,22 @@ export async function getAllProducts(
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const page = normalizePage(options.page);
   const orderBy = SORT_OPTIONS[normalizeSort(options.sort)];
   const offset = (page - 1) * PAGE_SIZE;
+  const where = `p.active = 1 AND ${siteVisibleWhere(siteId, "p")}`;
 
   const totalRow = db
-    .prepare(
-      "SELECT COUNT(*) AS total FROM products p WHERE p.active = 1 AND p.is_hidden = 0"
-    )
+    .prepare(`SELECT COUNT(*) AS total FROM products p WHERE ${where}`)
     .get() as { total: number };
 
   const rows = db
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0
+       WHERE ${where}
        ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`
     )
@@ -546,30 +587,46 @@ export async function getAllProducts(
 }
 
 export async function getCategoryBySlug(slug: string): Promise<{
-  category: Category;
-  parent: Category | null;
-  children: Category[];
+  category: CategoryWithContent;
+  parent: CategoryWithContent | null;
+  children: CategoryWithContent[];
 } | null> {
   "use cache";
+  const siteId = await getCurrentSiteId();
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "catalog"));
 
-  const category = db
+  const canonical = db
     .prepare("SELECT * FROM categories WHERE slug = ? AND active = 1")
     .get(slug) as Category | undefined;
-  if (!category) return null;
+  if (!canonical) return null;
 
-  const parent = category.parent_id
+  const overrides = getCategorySiteContentMap(siteId);
+  const category = applyCategorySiteContent(
+    canonical,
+    overrides.get(canonical.id)
+  );
+
+  const parentRow = category.parent_id
     ? ((db
         .prepare("SELECT * FROM categories WHERE id = ?")
         .get(category.parent_id) as Category | undefined) ?? null)
     : null;
+  const parent = parentRow
+    ? applyCategorySiteContent(parentRow, overrides.get(parentRow.id))
+    : null;
 
-  const children = db
+  const childRows = db
     .prepare(
       "SELECT * FROM categories WHERE parent_id = ? AND active = 1 ORDER BY sort_order, name"
     )
     .all(category.id) as Category[];
+  const children = childRows
+    .map((row) => applyCategorySiteContent(row, overrides.get(row.id)))
+    .sort(
+      (a, b) =>
+        a.sort_order - b.sort_order || a.name.localeCompare(b.name, "tr")
+    );
 
   return { category, parent, children };
 }
@@ -587,7 +644,7 @@ export async function getProductsByCategorySlug(
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const category = db
     .prepare("SELECT * FROM categories WHERE slug = ? AND active = 1")
@@ -607,7 +664,8 @@ export async function getProductsByCategorySlug(
   const totalRow = db
     .prepare(
       `SELECT COUNT(*) AS total FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND p.category_id IN (${placeholders})`
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
+         AND p.category_id IN (${placeholders})`
     )
     .get(...categoryIds) as { total: number };
 
@@ -615,7 +673,8 @@ export async function getProductsByCategorySlug(
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND p.category_id IN (${placeholders})
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
+         AND p.category_id IN (${placeholders})
        ORDER BY ${SORT_OPTIONS[sort]}
        LIMIT ? OFFSET ?`
     )
@@ -639,11 +698,12 @@ export async function getProductBySlug(slug: string): Promise<{
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const product = db
     .prepare(
-      "SELECT * FROM products WHERE slug = ? AND active = 1 AND is_hidden = 0"
+      `SELECT * FROM products p
+       WHERE p.slug = ? AND p.active = 1 AND ${siteVisibleWhere(siteId, "p")}`
     )
     .get(slug) as ProductRow | undefined;
   if (!product) return null;
@@ -698,13 +758,13 @@ export async function getProductListItemById(
   "use cache";
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const row = db
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND p.id = ?`
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")} AND p.id = ?`
     )
     .get(id) as Record<string, unknown> | undefined;
 
@@ -720,7 +780,7 @@ export async function getSimilarProducts(
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   // Kök kategorilerde parent_id NULL olduğundan alt cümle NULL döner ve
   // `c.parent_id = NULL` hiçbir satırı eşleştirmez; sadece kendi kategorisi kalır.
@@ -742,9 +802,9 @@ export async function getSimilarProducts(
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND p.id <> ?
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")} AND p.id <> ?
          AND p.category_id IN (${placeholders})
-       ORDER BY (p.category_id = ?) DESC, p.is_featured DESC, p.id DESC
+       ORDER BY (p.category_id = ?) DESC, ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC
        LIMIT ?`
     )
     .all(productId, ...categoryIds, categoryId, limit) as Record<
@@ -762,13 +822,14 @@ export async function getFeaturedProducts(
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const rows = db
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND p.is_featured = 1
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
+         AND ${siteFeaturedExpr(siteId, "p")} = 1
        ORDER BY p.id DESC LIMIT ?`
     )
     .all(limit) as Record<string, unknown>[];
@@ -781,7 +842,7 @@ export async function getFeaturedProducts(
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
        ORDER BY p.id DESC LIMIT ?`
     )
     .all(limit) as Record<string, unknown>[];
@@ -793,13 +854,13 @@ export async function getNewProducts(limit = 8): Promise<ProductListItem[]> {
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const rows = db
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
        ORDER BY p.id DESC LIMIT ?`
     )
     .all(limit) as Record<string, unknown>[];
@@ -814,7 +875,7 @@ export async function getProductsByCategory(
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   if (categoryIds.length === 0) return [];
   const placeholders = categoryIds.map(() => "?").join(", ");
@@ -822,8 +883,9 @@ export async function getProductsByCategory(
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND p.category_id IN (${placeholders})
-       ORDER BY p.is_featured DESC, p.id DESC LIMIT ?`
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
+         AND p.category_id IN (${placeholders})
+       ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC LIMIT ?`
     )
     .all(...categoryIds, limit) as Record<string, unknown>[];
   return rows.map((row) => mapProductListRow(row, affixSettings));
@@ -842,7 +904,7 @@ export async function searchProducts(
   const siteId = await getCurrentSiteId();
   const affixSettings = getProductAffixSettings(siteId);
   cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "settings"));
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
 
   const trimmed = normalizeSearchQuery(query);
   if (trimmed.length < 2) {
@@ -853,10 +915,11 @@ export async function searchProducts(
   const searchParams = productSearchParams(pattern, affixSettings, true);
   const page = normalizePage(options.page);
   const offset = (page - 1) * PAGE_SIZE;
+  const where = productSearchWhere(siteId, true);
 
   const totalRow = db
     .prepare(
-      `SELECT COUNT(*) AS total FROM products p WHERE ${PRODUCT_SEARCH_WHERE_WITH_TAGS}`
+      `SELECT COUNT(*) AS total FROM products p WHERE ${where}`
     )
     .get(...searchParams) as { total: number };
 
@@ -864,8 +927,8 @@ export async function searchProducts(
     .prepare(
       `SELECT ${PRODUCT_LIST_COLUMNS}
        FROM products p
-       WHERE ${PRODUCT_SEARCH_WHERE_WITH_TAGS}
-       ORDER BY p.is_featured DESC, p.id DESC
+       WHERE ${where}
+       ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC
        LIMIT ? OFFSET ?`
     )
     .all(...searchParams, PAGE_SIZE, offset) as Record<
@@ -901,7 +964,7 @@ export async function searchTypeahead(
 
   const totalRow = db
     .prepare(
-      `SELECT COUNT(*) AS total FROM products p WHERE ${PRODUCT_SEARCH_WHERE}`
+      `SELECT COUNT(*) AS total FROM products p WHERE ${productSearchWhere(siteId)}`
     )
     .get(...searchParams) as { total: number };
 
@@ -909,23 +972,46 @@ export async function searchTypeahead(
     .prepare(
       `SELECT ${SEARCH_PRODUCT_COLUMNS}
        FROM products p
-       WHERE ${PRODUCT_SEARCH_WHERE}
-       ORDER BY p.is_featured DESC, p.id DESC
+       WHERE ${productSearchWhere(siteId)}
+       ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC
        LIMIT ?`
     )
     .all(...searchParams, productLimit) as Record<string, unknown>[];
 
-  const categories = db
+  const overrideMap = getCategorySiteContentMap(siteId);
+  const categoryRows = db
     .prepare(
-      `SELECT c.id, c.name, c.slug, parent.name AS parent_name
+      `SELECT c.id, c.name, c.slug, c.parent_id, parent.name AS parent_name
        FROM categories c
        LEFT JOIN categories parent ON parent.id = c.parent_id AND parent.active = 1
-       WHERE c.active = 1 AND (
-         tr_fold(c.name) LIKE ? ESCAPE '\\' OR tr_fold(c.slug) LIKE ? ESCAPE '\\'
-       )
+       WHERE c.active = 1
        ORDER BY (parent.id IS NULL) DESC, c.sort_order, c.name`
     )
-    .all(pattern, pattern) as SearchCategoryItem[];
+    .all() as {
+    id: number;
+    name: string;
+    slug: string;
+    parent_id: number | null;
+    parent_name: string | null;
+  }[];
+
+  const needle = foldTr(trimmed);
+  const categories: SearchCategoryItem[] = categoryRows
+    .map((row) => {
+      const override = overrideMap.get(row.id);
+      const parentOverride = row.parent_id
+        ? overrideMap.get(row.parent_id)
+        : undefined;
+      return {
+        id: row.id,
+        slug: row.slug,
+        name: override?.name?.trim() || row.name,
+        parent_name: parentOverride?.name?.trim() || row.parent_name,
+      };
+    })
+    .filter((row) =>
+      foldTr(`${row.name} ${row.slug} ${row.parent_name ?? ""}`).includes(needle)
+    );
 
   return {
     query: trimmed,
@@ -1046,7 +1132,12 @@ export async function getCollectionBySlug(
   "use cache";
   const siteId = await getCurrentSiteId();
   cacheLife("hours");
-  cacheTag("collections", "catalog", siteTag(siteId, "collections"));
+  cacheTag(
+    "collections",
+    "catalog",
+    siteTag(siteId, "collections"),
+    siteTag(siteId, "catalog")
+  );
 
   const row = db
     .prepare(
@@ -1074,6 +1165,7 @@ export async function getCollectionProductsBySlug(
     "collections",
     "catalog",
     siteTag(siteId, "collections"),
+    siteTag(siteId, "catalog"),
     siteTag(siteId, "settings")
   );
 
@@ -1086,19 +1178,23 @@ export async function getCollectionProductsBySlug(
 
   const page = normalizePage(options.page);
   const offset = (page - 1) * PAGE_SIZE;
-  const membersCte = collectionMembersCte(collection.include_children === 1);
+  const membersCte = collectionMembersCte(
+    collection.include_children === 1,
+    siteId
+  );
+  const membersWhere = collectionMembersWhere(siteId);
 
   const totalRow = db
     .prepare(
       `${membersCte}
-       SELECT COUNT(*) AS total ${COLLECTION_MEMBERS_WHERE}`
+       SELECT COUNT(*) AS total ${membersWhere}`
     )
     .get(collection.id, collection.id, collection.id) as { total: number };
 
   const rows = db
     .prepare(
       `${membersCte}
-       SELECT ${PRODUCT_LIST_COLUMNS} ${COLLECTION_MEMBERS_WHERE}
+       SELECT ${PRODUCT_LIST_COLUMNS} ${membersWhere}
        ${COLLECTION_MEMBERS_ORDER}
        LIMIT ? OFFSET ?`
     )
@@ -1131,6 +1227,7 @@ export async function getCollectionWidgetProducts(
     "collections",
     "catalog",
     siteTag(siteId, "collections"),
+    siteTag(siteId, "catalog"),
     siteTag(siteId, "settings")
   );
 
@@ -1144,8 +1241,8 @@ export async function getCollectionWidgetProducts(
   const safeLimit = Math.max(1, Math.min(48, Math.trunc(limit) || 20));
   const rows = db
     .prepare(
-      `${collectionMembersCte(collection.include_children === 1)}
-       SELECT ${PRODUCT_LIST_COLUMNS} ${COLLECTION_MEMBERS_WHERE}
+      `${collectionMembersCte(collection.include_children === 1, siteId)}
+       SELECT ${PRODUCT_LIST_COLUMNS} ${collectionMembersWhere(siteId)}
        ${COLLECTION_MEMBERS_ORDER}
        LIMIT ?`
     )
@@ -1235,8 +1332,9 @@ export async function getCategoryCardImage(
   categoryIds: number[]
 ): Promise<string | null> {
   "use cache";
+  const siteId = await getCurrentSiteId();
   cacheLife("hours");
-  cacheTag("catalog");
+  cacheTag("catalog", siteTag(siteId, "catalog"));
 
   if (categoryIds.length === 0) return null;
   const placeholders = categoryIds.map(() => "?").join(", ");
@@ -1244,10 +1342,10 @@ export async function getCategoryCardImage(
   const productRow = db
     .prepare(
       `SELECT p.images FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
          AND p.category_id IN (${placeholders})
          AND p.images IS NOT NULL AND p.images <> '[]'
-       ORDER BY p.is_featured DESC, p.id DESC LIMIT 1`
+       ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC LIMIT 1`
     )
     .get(...categoryIds) as { images: string } | undefined;
   const productImage = firstImage(productRow?.images);
@@ -1257,10 +1355,11 @@ export async function getCategoryCardImage(
     .prepare(
       `SELECT v.images FROM variants v
        JOIN products p ON p.id = v.product_id
-       WHERE p.active = 1 AND p.is_hidden = 0 AND v.active = 1 AND v.is_hidden = 0
+       WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
+         AND v.active = 1 AND v.is_hidden = 0
          AND v.images <> '[]'
          AND p.category_id IN (${placeholders})
-       ORDER BY p.is_featured DESC, p.id DESC LIMIT 1`
+       ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC LIMIT 1`
     )
     .get(...categoryIds) as { images: string } | undefined;
 

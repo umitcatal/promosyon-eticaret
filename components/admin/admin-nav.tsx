@@ -19,6 +19,7 @@ const NAV = [
   { href: "/admin/uyeler", label: "Üyeler" },
   { href: "/admin/tema", label: "Tema" },
   { href: "/admin/ayarlar", label: "Ayarlar" },
+  { href: "/admin/hazirlik", label: "Hazırlık" },
 ];
 
 export function AdminNav() {

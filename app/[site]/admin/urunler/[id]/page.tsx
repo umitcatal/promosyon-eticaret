@@ -5,6 +5,7 @@ import { ProductEditForm } from "@/components/admin/product-edit-form";
 import { db } from "@/lib/db";
 import { descriptionToText, parseImages } from "@/lib/format";
 import { resolveProductDescription } from "@/lib/product-descriptions";
+import { getProductSiteVisibility } from "@/lib/product-visibility";
 import { resolveProductSeo } from "@/lib/product-seo";
 import { fetchAdminCategoryOptions } from "@/lib/queries";
 import { getAdminSiteId } from "@/lib/site-request";
@@ -58,6 +59,7 @@ export default async function AdminProductEditPage({
   if (!product) notFound();
 
   const siteId = await getAdminSiteId();
+  const siteVisibility = getProductSiteVisibility(siteId, productId);
   const description = resolveProductDescription(
     siteId,
     product.id,
@@ -144,6 +146,8 @@ export default async function AdminProductEditPage({
           categoryName: category?.name ?? null,
           is_featured: product.is_featured,
           is_hidden: product.is_hidden,
+          site_is_featured: siteVisibility?.is_featured ?? null,
+          site_is_hidden: siteVisibility?.is_hidden ?? null,
           meta_title: seo.meta_title,
           meta_description: seo.meta_description,
           images: parseImages(product.images),

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 3;
+const MIGRATION_VERSION = 4;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -132,6 +132,100 @@ function createProductSiteSeo(db: Db): void {
       PRIMARY KEY (site_id, product_id)
     );
   `);
+}
+
+function createCategorySiteContent(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS category_site_content (
+      site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      name TEXT,
+      description TEXT,
+      image_url TEXT,
+      meta_title TEXT,
+      meta_description TEXT,
+      show_on_home INTEGER,
+      sort_order INTEGER,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (site_id, category_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_category_site_content_category
+    ON category_site_content(category_id);
+  `);
+}
+
+function createProductSiteVisibility(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS product_site_visibility (
+      site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      is_hidden INTEGER,
+      is_featured INTEGER,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (site_id, product_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_product_site_visibility_product
+    ON product_site_visibility(product_id);
+  `);
+}
+
+function addCollectionMeta(db: Db): void {
+  if (!hasColumn(db, "collections", "meta_title")) {
+    db.exec("ALTER TABLE collections ADD COLUMN meta_title TEXT");
+  }
+  if (!hasColumn(db, "collections", "meta_description")) {
+    db.exec("ALTER TABLE collections ADD COLUMN meta_description TEXT");
+  }
+}
+
+function repairNestedWidgetCollections(db: Db): void {
+  const siteOne = db
+    .prepare("SELECT id, slug FROM collections WHERE site_id = 1")
+    .all() as { id: number; slug: string }[];
+  const siteTwo = db
+    .prepare("SELECT id, slug FROM collections WHERE site_id = 2")
+    .all() as { id: number; slug: string }[];
+  if (siteOne.length === 0 || siteTwo.length === 0) return;
+
+  const bySlug = new Map(siteTwo.map((row) => [row.slug, row.id]));
+  const remap = new Map<number, number>();
+  for (const row of siteOne) {
+    const target = bySlug.get(row.slug);
+    if (target !== undefined) remap.set(row.id, target);
+  }
+  if (remap.size === 0) return;
+
+  const belongsToSiteTwo = db.prepare(
+    "SELECT 1 AS found FROM collections WHERE id = ? AND site_id = 2"
+  );
+  const widgets = db
+    .prepare(
+      "SELECT id, config FROM home_widgets WHERE site_id = 2 AND type = 'collection'"
+    )
+    .all() as { id: number; config: string }[];
+  const update = db.prepare("UPDATE home_widgets SET config = ? WHERE id = ?");
+
+  for (const widget of widgets) {
+    let config: Record<string, unknown>;
+    try {
+      config = JSON.parse(widget.config) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const collection = config.collection;
+    if (!collection || typeof collection !== "object") continue;
+
+    const section = collection as Record<string, unknown>;
+    const currentId = Number(section.collectionId);
+    if (!Number.isInteger(currentId) || belongsToSiteTwo.get(currentId)) {
+      continue;
+    }
+    const target = remap.get(currentId);
+    if (target === undefined) continue;
+
+    section.collectionId = target;
+    update.run(JSON.stringify(config), widget.id);
+  }
 }
 
 function migrateSettings(db: Db): void {
@@ -319,9 +413,14 @@ function mapWidgetConfig(
 ): string {
   try {
     const config = JSON.parse(raw) as Record<string, unknown>;
-    const collectionId = Number(config.collectionId);
+    const collection = config.collection;
+    const section =
+      collection && typeof collection === "object"
+        ? (collection as Record<string, unknown>)
+        : config;
+    const collectionId = Number(section.collectionId);
     if (Number.isInteger(collectionId) && collectionMap.has(collectionId)) {
-      config.collectionId = collectionMap.get(collectionId);
+      section.collectionId = collectionMap.get(collectionId);
     }
     return JSON.stringify(config);
   } catch {
@@ -454,6 +553,12 @@ export function runMigrations(db: Db): void {
     }
     if (version < 3) {
       createProductSiteSeo(db);
+    }
+    if (version < 4) {
+      createCategorySiteContent(db);
+      createProductSiteVisibility(db);
+      addCollectionMeta(db);
+      repairNestedWidgetCollections(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

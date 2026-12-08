@@ -42,6 +42,8 @@ type ProductInput = {
   categoryName: string | null;
   is_featured: number;
   is_hidden: number;
+  site_is_featured: number | null;
+  site_is_hidden: number | null;
   meta_title: string | null;
   meta_description: string | null;
   images: string[];
@@ -106,6 +108,67 @@ export function ProductEditForm({
       state={state}
       variants={variants}
     />
+  );
+}
+
+function SiteVisibilityFields({ product }: { product: ProductInput }) {
+  return (
+    <div className="rounded-xl border border-orange-200 bg-orange-50/40 p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-orange-700">
+        Bu site için görünürlük
+      </p>
+      <div className="mt-2 flex flex-wrap gap-4">
+        <div className="min-w-44">
+          <label
+            className={labelClass}
+            htmlFor={`site-featured-${product.id}`}
+          >
+            Öne çıkan
+          </label>
+          <select
+            className={inputClass}
+            defaultValue={
+              product.site_is_featured === null
+                ? ""
+                : product.site_is_featured === 1
+                  ? "on"
+                  : "off"
+            }
+            id={`site-featured-${product.id}`}
+            name="siteFeatured"
+          >
+            <option value="">
+              Varsayılan ({product.is_featured === 1 ? "açık" : "kapalı"})
+            </option>
+            <option value="on">Açık</option>
+            <option value="off">Kapalı</option>
+          </select>
+        </div>
+        <div className="min-w-44">
+          <label className={labelClass} htmlFor={`site-hidden-${product.id}`}>
+            Gizlilik
+          </label>
+          <select
+            className={inputClass}
+            defaultValue={
+              product.site_is_hidden === null
+                ? ""
+                : product.site_is_hidden === 1
+                  ? "on"
+                  : "off"
+            }
+            id={`site-hidden-${product.id}`}
+            name="siteHidden"
+          >
+            <option value="">
+              Varsayılan ({product.is_hidden === 1 ? "gizli" : "görünür"})
+            </option>
+            <option value="off">Görünür</option>
+            <option value="on">Gizli</option>
+          </select>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -255,25 +318,28 @@ function ManualProductFields({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-6 md:col-span-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-              <input
-                className="h-4 w-4 accent-orange-600"
-                defaultChecked={product.is_featured === 1}
-                name="isFeatured"
-                type="checkbox"
-              />
-              Öne çıkan ürün
-            </label>
-            <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-              <input
-                className="h-4 w-4 accent-orange-600"
-                defaultChecked={product.is_hidden === 1}
-                name="isHidden"
-                type="checkbox"
-              />
-              Sitede gizle
-            </label>
+          <div className="space-y-3 md:col-span-2">
+            <div className="flex flex-wrap gap-6">
+              <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+                <input
+                  className="h-4 w-4 accent-orange-600"
+                  defaultChecked={product.is_featured === 1}
+                  name="isFeatured"
+                  type="checkbox"
+                />
+                Öne çıkan ürün (varsayılan)
+              </label>
+              <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+                <input
+                  className="h-4 w-4 accent-orange-600"
+                  defaultChecked={product.is_hidden === 1}
+                  name="isHidden"
+                  type="checkbox"
+                />
+                Sitede gizle (varsayılan)
+              </label>
+            </div>
+            <SiteVisibilityFields product={product} />
           </div>
         </div>
       </div>
@@ -447,25 +513,28 @@ function XmlProductForm({
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-6 rounded-2xl border border-zinc-200 bg-white p-5">
-        <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-          <input
-            className="h-4 w-4 accent-orange-600"
-            defaultChecked={product.is_featured === 1}
-            name="isFeatured"
-            type="checkbox"
-          />
-          Öne çıkan ürün
-        </label>
-        <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-          <input
-            className="h-4 w-4 accent-orange-600"
-            defaultChecked={product.is_hidden === 1}
-            name="isHidden"
-            type="checkbox"
-          />
-          Sitede gizle
-        </label>
+      <div className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5">
+        <div className="flex flex-wrap gap-6">
+          <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+            <input
+              className="h-4 w-4 accent-orange-600"
+              defaultChecked={product.is_featured === 1}
+              name="isFeatured"
+              type="checkbox"
+            />
+            Öne çıkan ürün (varsayılan)
+          </label>
+          <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+            <input
+              className="h-4 w-4 accent-orange-600"
+              defaultChecked={product.is_hidden === 1}
+              name="isHidden"
+              type="checkbox"
+            />
+            Sitede gizle (varsayılan)
+          </label>
+        </div>
+        <SiteVisibilityFields product={product} />
       </div>
 
       <SeoFields product={product} />

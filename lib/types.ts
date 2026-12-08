@@ -62,6 +62,8 @@ export type Collection = {
   name: string;
   slug: string;
   description: string | null;
+  meta_title: string | null;
+  meta_description: string | null;
   active: number;
   include_children: number;
   created_at: string;

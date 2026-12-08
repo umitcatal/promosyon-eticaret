@@ -1,8 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { contentPathExists } from "@/lib/content-existence";
 import { findRedirect } from "@/lib/redirects";
 import {
   getDefaultSiteId,
   getSiteBaseUrl,
+  hasConfiguredHosts,
+  isConfiguredHost,
+  isLoopbackHost,
   parseSiteId,
   resolveSiteIdByHost,
 } from "@/lib/sites";
@@ -54,11 +58,30 @@ export function proxy(request: NextRequest) {
 
   const host =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+
+  // Tanımlı alan adları dışındaki genel erişim, aynı içeriğin kopya bir
+  // adreste servis edilmesini önlemek için production'da kapatılır.
+  if (
+    process.env.NODE_ENV === "production" &&
+    hasConfiguredHosts() &&
+    !isLoopbackHost(host) &&
+    !isConfiguredHost(host)
+  ) {
+    return new NextResponse("Site bulunamadı.", {
+      status: 404,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex",
+      },
+    });
+  }
+
   const resolvedSiteId = resolveSiteIdByHost(host);
   const siteId = parseSiteId(resolvedSiteId) ?? getDefaultSiteId();
 
-  const isSitePrefixed = SITE_PREFIX.test(pathname);
-  if (!isSitePrefixed && isRedirectSafePath(pathname)) {
+  const prefixMatch = pathname.match(SITE_PREFIX);
+
+  if (!prefixMatch && isRedirectSafePath(pathname)) {
     const redirect = findRedirect(siteId, pathname);
     if (redirect) {
       return NextResponse.redirect(
@@ -81,12 +104,37 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isSitePrefixed) {
+  if (prefixMatch) {
+    const prefixSiteId = parseSiteId(prefixMatch[1]);
+    const rest = prefixMatch[2] ?? "";
+    const isAccountArea =
+      rest === "/admin" ||
+      rest.startsWith("/admin/") ||
+      rest === "/hesabim" ||
+      rest.startsWith("/hesabim/");
+
+    // Yönetim/hesap yolları site önekiyle çalışmaya devam eder; mağaza
+    // yolları ise canonical alan adına kalıcı olarak yönlendirilir.
+    if (prefixSiteId !== null && !isAccountArea) {
+      const target = new URL(rest || "/", getSiteBaseUrl(prefixSiteId));
+      target.search = search;
+      return NextResponse.redirect(target, 301);
+    }
+
     const response = NextResponse.next();
     if (request.headers.get("x-site-rewrite") !== "1") {
       response.headers.set("X-Robots-Tag", "noindex, nofollow");
     }
     return response;
+  }
+
+  // Cache Components ile akış başladıktan sonra notFound() durum kodunu
+  // değiştiremiyor; eksik içerikleri burada gerçek 404'e çeviriyoruz.
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    !contentPathExists(siteId, pathname)
+  ) {
+    return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
 
   const target = new URL(

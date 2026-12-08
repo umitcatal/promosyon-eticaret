@@ -197,6 +197,31 @@ export function CollectionForm({
               rows={2}
             />
           </div>
+          <div>
+            <label className={labelClass} htmlFor="collection-meta-title">
+              SEO başlığı
+            </label>
+            <input
+              className={inputClass}
+              defaultValue={collection.meta_title ?? ""}
+              id="collection-meta-title"
+              name="metaTitle"
+              placeholder={`${collection.name} Koleksiyonu`}
+            />
+          </div>
+          <div>
+            <label className={labelClass} htmlFor="collection-meta-description">
+              SEO açıklaması
+            </label>
+            <textarea
+              className={inputClass}
+              defaultValue={collection.meta_description ?? ""}
+              id="collection-meta-description"
+              name="metaDescription"
+              placeholder="Boş bırakılırsa koleksiyon açıklaması kullanılır"
+              rows={2}
+            />
+          </div>
         </div>
         <label className="mt-4 flex items-center gap-2 text-sm font-medium text-zinc-700">
           <input

@@ -10,6 +10,10 @@ import {
 import { db, setSetting } from "@/lib/db";
 import { CATALOG_SETTING_KEY, isCatalogExternalUrl, type CatalogSettings } from "@/lib/catalog";
 import { readCatalogSettings } from "@/lib/catalog-settings";
+import {
+  getCategorySiteContent,
+  saveCategorySiteContent,
+} from "@/lib/category-site-content";
 import { CatalogUploadError, deleteCatalogFile, finishCatalogUpload } from "@/lib/catalog-uploads";
 import { parseImages } from "@/lib/format";
 import { isProductImageUrl } from "@/lib/image-urls";
@@ -27,6 +31,7 @@ import {
   PRODUCT_AFFIX_SETTING_KEY,
 } from "@/lib/product-affix";
 import { saveProductDescriptionOverride } from "@/lib/product-descriptions";
+import { saveProductSiteVisibility } from "@/lib/product-visibility";
 import {
   saveProductSeoOverride,
   type ProductSeoFields,
@@ -99,6 +104,12 @@ function parseMeta(raw: FormDataEntryValue | null): string | null {
   return value === "" ? null : value;
 }
 
+function parseTriState(raw: FormDataEntryValue | null): boolean | null {
+  const value = String(raw ?? "").trim();
+  if (value === "") return null;
+  return value === "on";
+}
+
 export async function syncCatalogAction(): Promise<AdminActionState> {
   await requireAdmin();
   try {
@@ -141,7 +152,8 @@ export async function updateProductAction(
 
   const product = db
     .prepare(
-      `SELECT id, source, description, meta_title, meta_description
+      `SELECT id, source, description, meta_title, meta_description,
+              is_featured, is_hidden
        FROM products WHERE id = ? AND deleted_at IS NULL`
     )
     .get(productId) as
@@ -151,6 +163,8 @@ export async function updateProductAction(
         description: string | null;
         meta_title: string | null;
         meta_description: string | null;
+        is_featured: number;
+        is_hidden: number;
       }
     | undefined;
   if (!product) {
@@ -160,6 +174,14 @@ export async function updateProductAction(
   const description = String(formData.get("description") ?? "").trim() || null;
   const isFeatured = formData.get("isFeatured") === "on" ? 1 : 0;
   const isHidden = formData.get("isHidden") === "on" ? 1 : 0;
+
+  const siteVisibilitySubmitted =
+    formData.get("siteHidden") !== null &&
+    formData.get("siteFeatured") !== null;
+  let siteHidden = parseTriState(formData.get("siteHidden"));
+  if (siteHidden === (isHidden === 1)) siteHidden = null;
+  let siteFeatured = parseTriState(formData.get("siteFeatured"));
+  if (siteFeatured === (isFeatured === 1)) siteFeatured = null;
   const seo: ProductSeoFields = {
     meta_title: parseMeta(formData.get("metaTitle")),
     meta_description: parseMeta(formData.get("metaDescription")),
@@ -180,6 +202,9 @@ export async function updateProductAction(
       formData,
       isFeatured,
       isHidden,
+      saveSiteVisibility: siteVisibilitySubmitted,
+      siteHidden,
+      siteFeatured,
     });
   }
 
@@ -202,6 +227,14 @@ export async function updateProductAction(
         product.description
       );
       saveProductSeoOverride(siteId, productId, seo, canonicalSeo);
+      if (siteVisibilitySubmitted) {
+        saveProductSiteVisibility(
+          siteId,
+          productId,
+          siteHidden,
+          siteFeatured
+        );
+      }
 
       const updateVariant = db.prepare(
         `UPDATE variants SET price = ?, price_source = ?, price_updated_at = datetime('now'), is_hidden = ?
@@ -224,6 +257,7 @@ export async function updateProductAction(
   }
 
   updateTag("catalog");
+  updateTag(siteTag(siteId, "catalog"));
   return { ok: true, message: "Ürün ve varyantlar güncellendi." };
 }
 
@@ -237,6 +271,9 @@ async function updateManualProduct({
   formData,
   isFeatured,
   isHidden,
+  saveSiteVisibility,
+  siteHidden,
+  siteFeatured,
 }: {
   siteId: number;
   productId: number;
@@ -247,6 +284,9 @@ async function updateManualProduct({
   formData: FormData;
   isFeatured: number;
   isHidden: number;
+  saveSiteVisibility: boolean;
+  siteHidden: boolean | null;
+  siteFeatured: boolean | null;
 }): Promise<AdminActionState> {
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Ürün adı zorunludur." };
@@ -346,6 +386,14 @@ async function updateManualProduct({
         canonicalDescription
       );
       saveProductSeoOverride(siteId, productId, seo, canonicalSeo);
+      if (saveSiteVisibility) {
+        saveProductSiteVisibility(
+          siteId,
+          productId,
+          siteHidden,
+          siteFeatured
+        );
+      }
 
       let nextId = nextManualId("variants");
       const updateVariant = db.prepare(
@@ -420,6 +468,7 @@ async function updateManualProduct({
   await deleteUnreferencedProductImages(removedImages);
 
   updateTag("catalog");
+  updateTag(siteTag(siteId, "catalog"));
   return {
     ok: true,
     message: "Ürün ve varyantlar güncellendi.",
@@ -432,6 +481,7 @@ export async function updateCategoryAction(
   formData: FormData
 ): Promise<AdminActionState> {
   await requireAdmin();
+  const siteId = await getAdminSiteId();
   const categoryId = Number(formData.get("categoryId"));
   if (!Number.isInteger(categoryId) || categoryId <= 0) {
     return { error: "Geçersiz kategori." };
@@ -521,6 +571,7 @@ export async function updateCategoryAction(
   const file = formData.get("image");
 
   let newImage: string | null = null;
+  let newSiteImage: string | null = null;
 
   try {
     if (file instanceof File && file.size > 0) {
@@ -551,7 +602,47 @@ export async function updateCategoryAction(
       await deleteCategoryImage(existing.image_url);
     }
 
+    if (formData.get("siteName") !== null) {
+      const existingSiteContent = getCategorySiteContent(siteId, categoryId);
+      let siteImage = existingSiteContent?.image_url ?? null;
+      const siteFile = formData.get("siteImage");
+      if (siteFile instanceof File && siteFile.size > 0) {
+        newSiteImage = await saveCategoryImage(siteFile);
+        siteImage = newSiteImage;
+      } else if (formData.get("siteRemoveImage") === "on") {
+        siteImage = null;
+      }
+
+      const siteSortRaw = String(formData.get("siteSortOrder") ?? "").trim();
+      const siteSortOrder =
+        siteSortRaw === "" ? null : Number(siteSortRaw) || 0;
+      const siteShowOnHomeRaw = String(
+        formData.get("siteShowOnHome") ?? ""
+      ).trim();
+
+      saveCategorySiteContent(siteId, categoryId, {
+        name: parseMeta(formData.get("siteName")),
+        description: parseMeta(formData.get("siteDescription")),
+        imageUrl: siteImage,
+        metaTitle: parseMeta(formData.get("siteMetaTitle")),
+        metaDescription: parseMeta(formData.get("siteMetaDescription")),
+        sortOrder: siteSortOrder,
+        showOnHome:
+          siteShowOnHomeRaw === ""
+            ? null
+            : siteShowOnHomeRaw === "on",
+      });
+
+      if (
+        existingSiteContent?.image_url &&
+        existingSiteContent.image_url !== siteImage
+      ) {
+        await deleteCategoryImage(existingSiteContent.image_url);
+      }
+    }
+
     updateTag("catalog");
+    updateTag(siteTag(siteId, "catalog"));
     return {
       ok: true,
       message: "Kategori güncellendi.",
@@ -559,6 +650,7 @@ export async function updateCategoryAction(
     };
   } catch (error) {
     if (newImage) await deleteCategoryImage(newImage);
+    if (newSiteImage) await deleteCategoryImage(newSiteImage);
     return { error: (error as Error).message };
   }
 }

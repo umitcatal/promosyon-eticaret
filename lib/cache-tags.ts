@@ -3,6 +3,7 @@ export type SiteCacheScope =
   | "menu"
   | "slider"
   | "homepage"
+  | "catalog"
   | "collections"
   | "references"
   | "settings";

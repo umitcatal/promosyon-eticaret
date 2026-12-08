@@ -48,10 +48,6 @@ export function absoluteUrl(baseUrl: string, url: string): string | null {
   }
 }
 
-export function canonicalPath(baseUrl: string, path: string): string {
-  return `${baseUrl.replace(/\/+$/, "")}${cleanPath(path)}`;
-}
-
 // Variant images arrive absolute (S3) while category uploads arrive relative
 // (/uploads/...); og:image and image-sitemap <loc> both need the absolute form.
 export function absoluteImages(

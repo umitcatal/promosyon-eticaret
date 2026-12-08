@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { firstImage, parseSqliteDate } from "@/lib/format";
+import { siteVisibleWhere } from "@/lib/product-visibility";
 import { absoluteImages, cleanPath, isSafeSlug } from "@/lib/seo";
 import { getRequestSiteId } from "@/lib/site-request";
 import { getSiteBaseUrl } from "@/lib/sites";
@@ -11,6 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const siteId = await getRequestSiteId();
   const baseUrl = getSiteBaseUrl(siteId);
+  const visible = siteVisibleWhere(siteId, "p");
 
   // categories has no updated_at, so lastmod rolls up from the products the
   // page actually lists (own category plus direct children).
@@ -19,7 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       `SELECT c.slug,
               (SELECT MAX(p.updated_at)
                FROM products p
-               WHERE p.active = 1 AND p.is_hidden = 0
+               WHERE p.active = 1 AND ${visible}
                  AND (p.category_id = c.id
                       OR p.category_id IN
                          (SELECT id FROM categories child WHERE child.parent_id = c.id)
@@ -37,7 +39,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
                  AND v.images <> '[]'
                ORDER BY v.id LIMIT 1) AS first_images
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0`
+       WHERE p.active = 1 AND ${visible}`
     )
     .all() as {
     slug: string;
@@ -45,6 +47,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     product_images: string;
     first_images: string | null;
   }[];
+
+  const productsLastmod = products.reduce<string | null>((latest, product) => {
+    return latest === null || product.updated_at > latest
+      ? product.updated_at
+      : latest;
+  }, null);
 
   const pages = db
     .prepare(
@@ -67,24 +75,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     {
       url: `${baseUrl}/`,
+      lastModified: productsLastmod
+        ? parseSqliteDate(productsLastmod)
+        : undefined,
       changeFrequency: "daily",
       priority: 1,
     },
     {
       url: `${baseUrl}/urunler`,
+      lastModified: productsLastmod
+        ? parseSqliteDate(productsLastmod)
+        : undefined,
       changeFrequency: "daily",
       priority: 0.9,
     },
-    {
-      url: `${baseUrl}/referanslar`,
-      lastModified: references.lastmod
-        ? parseSqliteDate(references.lastmod)
-        : undefined,
-      changeFrequency: "monthly",
-      priority: 0.4,
-    },
+    ...(references.lastmod
+      ? [
+          {
+            url: `${baseUrl}/referanslar`,
+            lastModified: parseSqliteDate(references.lastmod),
+            changeFrequency: "monthly" as const,
+            priority: 0.4,
+          },
+        ]
+      : []),
     ...categories
-      .filter((category) => isSafeSlug(category.slug))
+      .filter((category) => isSafeSlug(category.slug) && category.lastmod)
       .map((category) => ({
         url: `${baseUrl}/kategori/${category.slug}`,
         lastModified: category.lastmod
