@@ -58,6 +58,11 @@ export function proxy(request: NextRequest) {
 
   const host =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  // Next, mutlak rewrite hedefini origin'e göre dış istek sayıp kendine
+  // yeniden gönderebilir; bu iç istek aşağıda işaretlenir. Önek kuralı bu
+  // istekte tekrar 301 üretirse canonical adresle sonsuz döngü oluşur.
+  const isInternalRewrite =
+    request.headers.get("x-site-rewrite") === "1";
 
   // Tanımlı alan adları dışındaki genel erişim, aynı içeriğin kopya bir
   // adreste servis edilmesini önlemek için production'da kapatılır.
@@ -114,15 +119,16 @@ export function proxy(request: NextRequest) {
       rest.startsWith("/hesabim/");
 
     // Yönetim/hesap yolları site önekiyle çalışmaya devam eder; mağaza
-    // yolları ise canonical alan adına kalıcı olarak yönlendirilir.
-    if (prefixSiteId !== null && !isAccountArea) {
+    // yolları ise canonical alan adına kalıcı olarak yönlendirilir. İç
+    // rewrite isteği yönlendirilmez, doğrudan render edilir.
+    if (prefixSiteId !== null && !isAccountArea && !isInternalRewrite) {
       const target = new URL(rest || "/", getSiteBaseUrl(prefixSiteId));
       target.search = search;
       return NextResponse.redirect(target, 301);
     }
 
     const response = NextResponse.next();
-    if (request.headers.get("x-site-rewrite") !== "1") {
+    if (!isInternalRewrite) {
       response.headers.set("X-Robots-Tag", "noindex, nofollow");
     }
     return response;
@@ -137,22 +143,15 @@ export function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/_not-found", request.url));
   }
 
-  // Rewrite göreli kalmalı; Next iç yönlendirmeyi X-Forwarded-Proto'dan
-  // türettiği protokolle karşılaştırır. Protokol uyuşmazsa rewrite dış istek
-  // sayılır, sayfa kendine yeniden gönderilir ve önek kuralıyla sonsuz 301
-  // döngüsü oluşur (nginx https'te X-Forwarded-Proto: https gönderir).
-  const proto = request.headers
-    .get("x-forwarded-proto")
-    ?.toLowerCase()
-    .includes("https")
-    ? "https:"
-    : request.nextUrl.protocol;
-
+  // Rewrite hedefi düz HTTP olmalı: istekleri TLS sonlandıran nginx'ten
+  // sonra Next http üzerinde dinler, https hedef kendine istekte TLS el
+  // sıkışması hatası (500) verir. Origin farklıysa Next bu isteği kendine
+  // iletir; döngüyü isInternalRewrite kontrolü engeller.
   const target = new URL(
     `/${siteId}${pathname === "/" ? "" : pathname}`,
     request.url
   );
-  target.protocol = proto;
+  target.protocol = "http:";
   target.search = search;
 
   const headers = new Headers(request.headers);
