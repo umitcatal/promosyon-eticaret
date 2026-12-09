@@ -163,11 +163,28 @@ export async function saveMenuItemAction(
   const type = String(formData.get("type") ?? "link") as MenuItemType;
   const hrefInput = String(formData.get("href") ?? "").trim();
   const pageId = Number(formData.get("pageId") ?? 0);
+  const groupId = Number(formData.get("groupId") ?? 0);
   const openInNewTab = formData.get("openInNewTab") === "on" ? 1 : 0;
   const active = formData.get("active") === "on" ? 1 : 0;
 
   if (!label) return { error: "Menü etiketi gerekli." };
   if (!MENU_TYPES.has(type)) return { error: "Geçersiz menü türü." };
+
+  const isFooter = groupId > 0;
+  let footerGroupId: number | null = null;
+  if (isFooter) {
+    if (!Number.isInteger(groupId)) return { error: "Geçersiz menü grubu." };
+    const group = db
+      .prepare("SELECT id FROM menu_groups WHERE site_id = ? AND id = ?")
+      .get(siteId, groupId) as { id: number } | undefined;
+    if (!group) return { error: "Menü grubu bulunamadı." };
+    if (type === "categories") {
+      return {
+        error: "Footer menüsünde yalnızca bağlantı ve sayfa türleri kullanılır.",
+      };
+    }
+    footerGroupId = groupId;
+  }
 
   let href: string | null = null;
   let linkedPageId: number | null = null;
@@ -201,13 +218,14 @@ export async function saveMenuItemAction(
 
       db.prepare(
         `UPDATE menu_items
-         SET label = ?, type = ?, href = ?, page_id = ?, open_in_new_tab = ?, active = ?
+         SET label = ?, type = ?, href = ?, page_id = ?, group_id = ?, open_in_new_tab = ?, active = ?
          WHERE id = ? AND site_id = ?`
       ).run(
         label,
         type,
         href,
         linkedPageId,
+        footerGroupId,
         openInNewTab,
         active,
         id,
@@ -216,14 +234,25 @@ export async function saveMenuItemAction(
     } else {
       const { next } = db
         .prepare(
-          "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_items WHERE site_id = ?"
+          `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_items
+           WHERE site_id = ? AND group_id IS ?`
         )
-        .get(siteId) as { next: number };
+        .get(siteId, footerGroupId) as { next: number };
       db.prepare(
         `INSERT INTO menu_items
-           (site_id, label, type, href, page_id, open_in_new_tab, sort_order, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(siteId, label, type, href, linkedPageId, openInNewTab, next, active);
+           (site_id, label, type, href, page_id, group_id, open_in_new_tab, sort_order, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        siteId,
+        label,
+        type,
+        href,
+        linkedPageId,
+        footerGroupId,
+        openInNewTab,
+        next,
+        active
+      );
     }
   } catch (error) {
     return { error: (error as Error).message };
@@ -247,6 +276,97 @@ export async function deleteMenuItemAction(formData: FormData): Promise<void> {
     siteId,
     id
   );
+  updateTag("menu");
+  updateTag(siteTag(siteId, "menu"));
+}
+
+export async function saveFooterMenuGroupAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+
+  const id = Number(formData.get("groupId") ?? 0);
+  const title = String(formData.get("title") ?? "").trim();
+
+  if (!title) return { error: "Başlık gerekli." };
+
+  try {
+    if (id > 0) {
+      const existing = db
+        .prepare("SELECT id FROM menu_groups WHERE site_id = ? AND id = ?")
+        .get(siteId, id) as { id: number } | undefined;
+      if (!existing) return { error: "Başlık bulunamadı." };
+
+      db.prepare(
+        `UPDATE menu_groups
+         SET title = ?, updated_at = datetime('now')
+         WHERE id = ? AND site_id = ?`
+      ).run(title, id, siteId);
+    } else {
+      const { next } = db
+        .prepare(
+          "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_groups WHERE site_id = ?"
+        )
+        .get(siteId) as { next: number };
+      db.prepare(
+        "INSERT INTO menu_groups (site_id, title, sort_order) VALUES (?, ?, ?)"
+      ).run(siteId, title, next);
+    }
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+
+  updateTag("menu");
+  updateTag(siteTag(siteId, "menu"));
+  return {
+    ok: true,
+    message: id > 0 ? "Başlık güncellendi." : "Başlık eklendi.",
+    nonce: crypto.randomUUID(),
+  };
+}
+
+export async function deleteFooterMenuGroupAction(
+  formData: FormData
+): Promise<void> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const id = Number(formData.get("groupId"));
+  if (!Number.isInteger(id) || id <= 0) return;
+
+  db.prepare("DELETE FROM menu_items WHERE site_id = ? AND group_id = ?").run(
+    siteId,
+    id
+  );
+  db.prepare("DELETE FROM menu_groups WHERE site_id = ? AND id = ?").run(
+    siteId,
+    id
+  );
+  updateTag("menu");
+  updateTag(siteTag(siteId, "menu"));
+}
+
+export async function reorderFooterMenuGroupsAction(
+  groupIds: number[]
+): Promise<void> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  if (
+    !Array.isArray(groupIds) ||
+    groupIds.length === 0 ||
+    groupIds.some((id) => !Number.isInteger(id) || id <= 0) ||
+    new Set(groupIds).size !== groupIds.length
+  ) {
+    return;
+  }
+
+  const update = db.prepare(
+    "UPDATE menu_groups SET sort_order = ?, updated_at = datetime('now') WHERE id = ? AND site_id = ?"
+  );
+  db.transaction(() => {
+    groupIds.forEach((id, index) => update.run(index, id, siteId));
+  })();
   updateTag("menu");
   updateTag(siteTag(siteId, "menu"));
 }

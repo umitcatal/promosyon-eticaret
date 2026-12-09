@@ -18,7 +18,7 @@ export default async function AdminReferencesPage() {
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN href IN ('/referanslar', '/referanslar/') THEN 1 ELSE 0 END) AS linked
        FROM menu_items
-       WHERE site_id = ?`
+       WHERE site_id = ? AND group_id IS NULL`
     )
     .get(siteId) as { total: number; linked: number | null };
   const active = references.filter((reference) => reference.active === 1).length;

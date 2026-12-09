@@ -267,20 +267,22 @@ export async function addReferencesMenuLinkAction(): Promise<AdminActionState> {
 
   const existing = db
     .prepare(
-      "SELECT id FROM menu_items WHERE site_id = ? AND href IN ('/referanslar', '/referanslar/') LIMIT 1"
+      "SELECT id FROM menu_items WHERE site_id = ? AND group_id IS NULL AND href IN ('/referanslar', '/referanslar/') LIMIT 1"
     )
     .get(siteId) as { id: number } | undefined;
 
   if (!existing) {
     const { count } = db
-      .prepare("SELECT COUNT(*) AS count FROM menu_items WHERE site_id = ?")
+      .prepare(
+        "SELECT COUNT(*) AS count FROM menu_items WHERE site_id = ? AND group_id IS NULL"
+      )
       .get(siteId) as { count: number };
 
     db.transaction(() => {
       let next = (
         db
           .prepare(
-            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_items WHERE site_id = ?"
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_items WHERE site_id = ? AND group_id IS NULL"
           )
           .get(siteId) as { next: number }
       ).next;

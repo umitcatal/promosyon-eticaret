@@ -58,7 +58,7 @@ const TYPE_LABELS: Record<MenuItemType, string> = {
   categories: "Kategoriler",
 };
 
-function GripIcon() {
+export function GripIcon() {
   return (
     <svg
       aria-hidden="true"
@@ -76,7 +76,7 @@ function GripIcon() {
   );
 }
 
-function ChevronIcon({ direction }: { direction: "up" | "down" }) {
+export function ChevronIcon({ direction }: { direction: "up" | "down" }) {
   return (
     <svg
       aria-hidden="true"
@@ -128,9 +128,11 @@ function ToggleSwitch({
 function MenuFields({
   item,
   pages,
+  groupId = 0,
 }: {
   item?: MenuManagerItem;
   pages: MenuPageOption[];
+  groupId?: number;
 }) {
   const [type, setType] = useState<MenuItemType>(item?.type ?? "link");
 
@@ -138,6 +140,9 @@ function MenuFields({
     <>
       {item ? (
         <input name="menuItemId" type="hidden" value={item.id} />
+      ) : null}
+      {groupId > 0 ? (
+        <input name="groupId" type="hidden" value={groupId} />
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -161,7 +166,9 @@ function MenuFields({
           >
             <option value="link">Bağlantı (kod rotası / URL)</option>
             <option value="page">Sayfa (oluşturulan içerik)</option>
-            <option value="categories">Kategoriler (mega menü)</option>
+            {groupId === 0 ? (
+              <option value="categories">Kategoriler (mega menü)</option>
+            ) : null}
           </select>
         </div>
 
@@ -241,7 +248,13 @@ function MenuFields({
   );
 }
 
-function NewMenuItemForm({ pages }: { pages: MenuPageOption[] }) {
+function NewMenuItemForm({
+  pages,
+  groupId = 0,
+}: {
+  pages: MenuPageOption[];
+  groupId?: number;
+}) {
   const [state, formAction, pending] = useActionState(
     saveMenuItemAction,
     {} as AdminActionState
@@ -253,7 +266,7 @@ function NewMenuItemForm({ pages }: { pages: MenuPageOption[] }) {
       className="space-y-4 rounded-2xl border border-dashed border-zinc-300 bg-white p-5"
     >
       <p className="text-sm font-bold text-zinc-800">Yeni Menü Öğesi</p>
-      <MenuFields key={state.nonce ?? "new"} pages={pages} />
+      <MenuFields key={state.nonce ?? "new"} groupId={groupId} pages={pages} />
 
       {state.error ? (
         <p className="text-sm font-medium text-red-600">{state.error}</p>
@@ -276,9 +289,11 @@ function NewMenuItemForm({ pages }: { pages: MenuPageOption[] }) {
 function EditMenuItemForm({
   item,
   pages,
+  groupId = 0,
 }: {
   item: MenuManagerItem;
   pages: MenuPageOption[];
+  groupId?: number;
 }) {
   const [state, formAction, pending] = useActionState(
     saveMenuItemAction,
@@ -290,7 +305,7 @@ function EditMenuItemForm({
       action={formAction}
       className="space-y-4 border-t border-zinc-200 p-4"
     >
-      <MenuFields item={item} pages={pages} />
+      <MenuFields item={item} groupId={groupId} pages={pages} />
 
       {state.error ? (
         <p className="text-sm font-medium text-red-600">{state.error}</p>
@@ -313,9 +328,13 @@ function EditMenuItemForm({
 export function MenuManager({
   items,
   pages,
+  groupId = 0,
+  emptyText,
 }: {
   items: MenuManagerItem[];
   pages: MenuPageOption[];
+  groupId?: number;
+  emptyText?: string;
 }) {
   const [optimisticItems, applyOptimistic] = useOptimistic(
     items,
@@ -367,7 +386,7 @@ export function MenuManager({
 
   return (
     <div className="space-y-6">
-      <NewMenuItemForm pages={pages} />
+      <NewMenuItemForm groupId={groupId} pages={pages} />
 
       <div className="space-y-3">
         <p className="text-xs text-zinc-500">
@@ -505,15 +524,15 @@ export function MenuManager({
             </div>
 
             {editingId === item.id ? (
-              <EditMenuItemForm item={item} pages={pages} />
+              <EditMenuItemForm groupId={groupId} item={item} pages={pages} />
             ) : null}
           </div>
         ))}
 
         {optimisticItems.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-center text-sm text-zinc-500">
-            Henüz menü öğesi yok. Menü boşken sitede varsayılan
-            &quot;Ürünler&quot; mega menüsü gösterilir.
+            {emptyText ??
+              'Henüz menü öğesi yok. Menü boşken sitede varsayılan "Ürünler" mega menüsü gösterilir.'}
           </p>
         ) : null}
       </div>

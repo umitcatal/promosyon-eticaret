@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 4;
+const MIGRATION_VERSION = 5;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -501,6 +501,25 @@ function cloneSiteContent(db: Db): void {
   }
 }
 
+function addGroupColumn(db: Db): void {
+  if (hasColumn(db, "menu_items", "group_id")) return;
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS menu_groups (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id INTEGER NOT NULL DEFAULT 1 REFERENCES sites(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_menu_groups_site
+    ON menu_groups(site_id, sort_order, id);
+    ALTER TABLE menu_items ADD COLUMN group_id
+      INTEGER REFERENCES menu_groups(id) ON DELETE CASCADE;
+  `);
+}
+
 function createIndexes(db: Db): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_pages_site ON pages(site_id, slug);
@@ -559,6 +578,9 @@ export function runMigrations(db: Db): void {
       createProductSiteVisibility(db);
       addCollectionMeta(db);
       repairNestedWidgetCollections(db);
+    }
+    if (version < 5) {
+      addGroupColumn(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

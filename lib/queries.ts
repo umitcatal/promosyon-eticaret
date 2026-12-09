@@ -43,6 +43,7 @@ import type {
   Collection,
   CollectionProductOption,
   CollectionSummary,
+  FooterMenuGroup,
   HomeWidgetBanner,
   HomeWidgetRow,
   HomeWidgetWithBanners,
@@ -409,7 +410,7 @@ export async function getMenuNavItems(): Promise<MenuNavItem[]> {
       `SELECT m.*, p.slug AS page_slug, p.active AS page_active
        FROM menu_items m
        LEFT JOIN pages p ON p.id = m.page_id AND p.site_id = m.site_id
-       WHERE m.active = 1 AND m.site_id = ?
+       WHERE m.active = 1 AND m.site_id = ? AND m.group_id IS NULL
        ORDER BY m.sort_order, m.id`
     )
     .all(siteId) as (MenuItem & {
@@ -459,6 +460,65 @@ export async function getPublishedPageBySlug(
   return row ?? null;
 }
 
+export async function getFooterMenuGroups(): Promise<FooterMenuGroup[]> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("menu", siteTag(siteId, "menu"));
+
+  const groups = db
+    .prepare(
+      "SELECT id, title FROM menu_groups WHERE site_id = ? ORDER BY sort_order, id"
+    )
+    .all(siteId) as { id: number; title: string }[];
+
+  const rows = db
+    .prepare(
+      `SELECT m.*, p.slug AS page_slug, p.active AS page_active
+       FROM menu_items m
+       LEFT JOIN pages p ON p.id = m.page_id AND p.site_id = m.site_id
+       WHERE m.active = 1 AND m.site_id = ? AND m.group_id IS NOT NULL
+       ORDER BY m.sort_order, m.id`
+    )
+    .all(siteId) as (MenuItem & {
+    page_slug: string | null;
+    page_active: number | null;
+  })[];
+
+  const itemsByGroup = new Map<number, MenuNavItem[]>();
+  for (const row of rows) {
+    if (row.group_id === null) continue;
+    if (row.type !== "link" && row.type !== "page") continue;
+
+    let href: string | null = null;
+    if (row.type === "page") {
+      if (!row.page_slug || row.page_active !== 1) continue;
+      href = `/${row.page_slug}`;
+    } else {
+      href = row.href?.trim() || null;
+    }
+    if (!href) continue;
+
+    const list = itemsByGroup.get(row.group_id) ?? [];
+    list.push({
+      id: row.id,
+      label: row.label,
+      type: row.type,
+      href,
+      open_in_new_tab: row.open_in_new_tab === 1,
+    });
+    itemsByGroup.set(row.group_id, list);
+  }
+
+  return groups
+    .map((group) => ({
+      id: group.id,
+      title: group.title,
+      items: itemsByGroup.get(group.id) ?? [],
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
 export async function getMenuItemsCount(): Promise<number> {
   "use cache";
   const siteId = await getCurrentSiteId();
@@ -466,7 +526,9 @@ export async function getMenuItemsCount(): Promise<number> {
   cacheTag("menu", siteTag(siteId, "menu"));
 
   const row = db
-    .prepare("SELECT COUNT(*) AS total FROM menu_items WHERE site_id = ?")
+    .prepare(
+      "SELECT COUNT(*) AS total FROM menu_items WHERE site_id = ? AND group_id IS NULL"
+    )
     .get(siteId) as {
     total: number;
   };

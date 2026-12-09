@@ -135,6 +135,7 @@ export type MenuItem = {
   type: MenuItemType;
   href: string | null;
   page_id: number | null;
+  group_id: number | null;
   open_in_new_tab: number;
   sort_order: number;
   active: number;
@@ -146,6 +147,12 @@ export type MenuNavItem = {
   type: MenuItemType;
   href: string;
   open_in_new_tab: boolean;
+};
+
+export type FooterMenuGroup = {
+  id: number;
+  title: string;
+  items: MenuNavItem[];
 };
 
 export type HomeWidgetType =

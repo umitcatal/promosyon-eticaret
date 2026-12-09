@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type CSSProperties } from "react";
 import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
@@ -6,6 +6,7 @@ import { SiteLogo } from "@/components/layout/site-logo";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getCategoryTree,
+  getFooterMenuGroups,
   getMenuItemsCount,
   getMenuNavItems,
   getSiteContact,
@@ -64,14 +65,16 @@ async function FooterAccountLinks() {
 }
 
 export async function Footer() {
-  const [tree, year, contact, menuItems, menuCount, siteId] = await Promise.all([
-    getCategoryTree(),
-    getCopyrightYear(),
-    getSiteContact(),
-    getMenuNavItems(),
-    getMenuItemsCount(),
-    getCurrentSiteId(),
-  ]);
+  const [tree, year, contact, menuItems, menuCount, footerGroups, siteId] =
+    await Promise.all([
+      getCategoryTree(),
+      getCopyrightYear(),
+      getSiteContact(),
+      getMenuNavItems(),
+      getMenuItemsCount(),
+      getFooterMenuGroups(),
+      getCurrentSiteId(),
+    ]);
   const siteName = getSiteIdentity(siteId).siteName;
   const navItems: MenuNavItem[] =
     menuCount > 0
@@ -85,11 +88,23 @@ export async function Footer() {
             open_in_new_tab: false,
           },
         ];
+  const hasFooterMenu = footerGroups.length > 0;
+  const footerGridClass = hasFooterMenu
+    ? "lg:[grid-template-columns:var(--footer-cols)]"
+    : "lg:grid-cols-[1.5fr_1fr_1fr_1.2fr]";
+  const footerGridStyle = hasFooterMenu
+    ? ({
+        "--footer-cols": `1.5fr 1fr repeat(${footerGroups.length}, minmax(0, 1fr)) 1.2fr`,
+      } as CSSProperties)
+    : undefined;
 
   return (
     <footer className="mt-24 bg-ink text-paper/70">
       <div className="mx-auto max-w-7xl px-4">
-        <div className="grid gap-10 border-b border-paper/10 py-14 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1.2fr] lg:gap-12">
+        <div
+          className={`grid gap-10 border-b border-paper/10 py-14 sm:grid-cols-2 lg:gap-12 ${footerGridClass}`}
+          style={footerGridStyle}
+        >
           <div>
             <SiteLogo href={null} placement="footer" tone="dark" />
             <p className="mt-5 max-w-xs text-sm leading-7 text-paper/55">
@@ -114,26 +129,48 @@ export async function Footer() {
             </ul>
           </div>
 
-          <div>
-            <ColumnLabel>Menü</ColumnLabel>
-            <ul className="mt-5 space-y-2.5 text-sm">
-              {navItems.map((item) => (
-                <li key={item.id}>
-                  <Link
-                    className="text-paper/65 transition-colors hover:text-brass-200"
-                    href={item.href}
-                    rel={item.open_in_new_tab ? "noopener noreferrer" : undefined}
-                    target={item.open_in_new_tab ? "_blank" : undefined}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-              <Suspense fallback={null}>
-                <FooterAccountLinks />
-              </Suspense>
-            </ul>
-          </div>
+          {footerGroups.map((group) => (
+            <div key={group.id}>
+              <ColumnLabel>{group.title}</ColumnLabel>
+              <ul className="mt-5 space-y-2.5 text-sm">
+                {group.items.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      className="text-paper/65 transition-colors hover:text-brass-200"
+                      href={item.href}
+                      rel={item.open_in_new_tab ? "noopener noreferrer" : undefined}
+                      target={item.open_in_new_tab ? "_blank" : undefined}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+
+          {!hasFooterMenu ? (
+            <div>
+              <ColumnLabel>Menü</ColumnLabel>
+              <ul className="mt-5 space-y-2.5 text-sm">
+                {navItems.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      className="text-paper/65 transition-colors hover:text-brass-200"
+                      href={item.href}
+                      rel={item.open_in_new_tab ? "noopener noreferrer" : undefined}
+                      target={item.open_in_new_tab ? "_blank" : undefined}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+                <Suspense fallback={null}>
+                  <FooterAccountLinks />
+                </Suspense>
+              </ul>
+            </div>
+          ) : null}
 
           <div className="lg:pl-8">
             <ColumnLabel>İletişim</ColumnLabel>

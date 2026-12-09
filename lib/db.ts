@@ -176,12 +176,24 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS menu_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id INTEGER NOT NULL DEFAULT 1 REFERENCES sites(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX IF NOT EXISTS idx_menu_groups_site
+  ON menu_groups(site_id, sort_order, id);
+
   CREATE TABLE IF NOT EXISTS menu_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     label TEXT NOT NULL,
     type TEXT NOT NULL DEFAULT 'link',
     href TEXT,
     page_id INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+    group_id INTEGER REFERENCES menu_groups(id) ON DELETE CASCADE,
     open_in_new_tab INTEGER NOT NULL DEFAULT 0,
     sort_order INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1
@@ -563,20 +575,22 @@ function ensureReferencesMenuLink(siteId: number): void {
 
   const existing = db
     .prepare(
-      "SELECT id FROM menu_items WHERE site_id = ? AND href IN ('/referanslar', '/referanslar/') LIMIT 1"
+      "SELECT id FROM menu_items WHERE site_id = ? AND group_id IS NULL AND href IN ('/referanslar', '/referanslar/') LIMIT 1"
     )
     .get(siteId) as { id: number } | undefined;
 
   if (!existing) {
     const { count } = db
-      .prepare("SELECT COUNT(*) AS count FROM menu_items WHERE site_id = ?")
+      .prepare(
+        "SELECT COUNT(*) AS count FROM menu_items WHERE site_id = ? AND group_id IS NULL"
+      )
       .get(siteId) as { count: number };
 
     db.transaction(() => {
       let next = (
         db
           .prepare(
-            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_items WHERE site_id = ?"
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM menu_items WHERE site_id = ? AND group_id IS NULL"
           )
           .get(siteId) as { next: number }
       ).next;
