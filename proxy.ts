@@ -58,11 +58,18 @@ export function proxy(request: NextRequest) {
 
   const host =
     request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+
+  const prefixMatch = pathname.match(SITE_PREFIX);
+  const prefixSiteId = prefixMatch ? parseSiteId(prefixMatch[1]) : null;
+
   // Next, mutlak rewrite hedefini origin'e göre dış istek sayıp kendine
   // yeniden gönderebilir. Bu iç istek yalnızca render edilir; aksi halde
-  // önek kuralı 301, 404 rewrite'ı da kendini sonsuz yeniden yazar.
+  // önek kuralı 301, 404 rewrite'ı da kendini sonsuz yeniden yazar. İşaret
+  // yalnızca site önekli yollarda geçerlidir: Server Action redirect'inin
+  // yeniden oluşturduğu iç istek bu başlığı hedef yola taşıdığı için, öneksiz
+  // yolları iç rewrite sanmak yönlendirmeyi atlatıp [site] segmentine düşürür.
   const isInternalRewrite =
-    request.headers.get("x-site-rewrite") === "1";
+    prefixSiteId !== null && request.headers.get("x-site-rewrite") === "1";
   if (isInternalRewrite) return NextResponse.next();
 
   // Tanımlı alan adları dışındaki genel erişim, aynı içeriğin kopya bir
@@ -84,8 +91,6 @@ export function proxy(request: NextRequest) {
 
   const resolvedSiteId = resolveSiteIdByHost(host);
   const siteId = parseSiteId(resolvedSiteId) ?? getDefaultSiteId();
-
-  const prefixMatch = pathname.match(SITE_PREFIX);
 
   if (!prefixMatch && isRedirectSafePath(pathname)) {
     const redirect = findRedirect(siteId, pathname);
@@ -111,7 +116,6 @@ export function proxy(request: NextRequest) {
   }
 
   if (prefixMatch) {
-    const prefixSiteId = parseSiteId(prefixMatch[1]);
     const rest = prefixMatch[2] ?? "";
     const isAccountArea =
       rest === "/admin" ||
