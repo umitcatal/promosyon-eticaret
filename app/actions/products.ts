@@ -5,6 +5,11 @@ import { updateTag } from "next/cache";
 import type { AdminActionState } from "@/app/actions/admin";
 import { getCurrentUser, requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import {
+  applyDiscountAfterManualWrite,
+  recomputeDiscountsForProductIds,
+  type ManualWriteEntry,
+} from "@/lib/discounts";
 import { isProductImageUrl } from "@/lib/image-urls";
 import { nextManualId } from "@/lib/manual-products";
 import {
@@ -147,6 +152,7 @@ export async function createProductAction(
       );
 
       let variantId = nextManualId("variants");
+      const priceEntries: ManualWriteEntry[] = [];
       const insert = db.prepare(
         `INSERT INTO variants
            (id, product_id, attr_group, attr_name, images, price, net_price,
@@ -158,7 +164,7 @@ export async function createProductAction(
       );
       for (const variant of variants) {
         insert.run(
-          variantId++,
+          variantId,
           productId,
           variant.name,
           JSON.stringify(variant.images),
@@ -168,7 +174,14 @@ export async function createProductAction(
           variant.price === null ? null : "manual",
           variant.isHidden ? 1 : 0
         );
+        priceEntries.push({
+          variantId: variantId - 1,
+          price: variant.price,
+          oldPrice: null,
+        });
+        variantId += 1;
       }
+      applyDiscountAfterManualWrite(priceEntries);
     }).immediate();
   } catch (error) {
     await Promise.all(createdImages.map((url) => deleteProductImage(url)));
@@ -274,6 +287,8 @@ export async function restoreProductAction(formData: FormData): Promise<void> {
        VALUES (?, ?, ?, 'restore', ?)`
     ).run(productId, product.name, product.code, variantCount);
   }).immediate();
+
+  recomputeDiscountsForProductIds([productId]);
 
   updateTag("catalog");
   redirect("/admin/urunler/cop?durum=geri-alindi");

@@ -74,6 +74,10 @@ export const PRODUCT_LIST_COLUMNS = `
     WHERE v.product_id = p.id AND v.price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS min_price,
   (SELECT MAX(v.price) FROM variants v
     WHERE v.product_id = p.id AND v.price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS max_price,
+  (SELECT MIN(v.base_price) FROM variants v
+    WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS min_base_price,
+  (SELECT MAX(v.base_price) FROM variants v
+    WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS max_base_price,
   (SELECT COUNT(*) FROM variants v
     WHERE v.product_id = p.id AND v.active = 1 AND v.is_hidden = 0) AS variant_count,
   CASE
@@ -91,6 +95,10 @@ const SEARCH_PRODUCT_COLUMNS = `
     WHERE v.product_id = p.id AND v.price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS min_price,
   (SELECT MAX(v.price) FROM variants v
     WHERE v.product_id = p.id AND v.price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS max_price,
+  (SELECT MIN(v.base_price) FROM variants v
+    WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS min_base_price,
+  (SELECT MAX(v.base_price) FROM variants v
+    WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS max_base_price,
   CASE
     WHEN p.images IS NOT NULL AND p.images <> '[]' THEN p.images
     ELSE (SELECT v.images FROM variants v
@@ -237,6 +245,8 @@ export function mapProductListRow(
     image,
     min_price: (row.min_price as number | null) ?? null,
     max_price: (row.max_price as number | null) ?? null,
+    min_base_price: (row.min_base_price as number | null) ?? null,
+    max_base_price: (row.max_base_price as number | null) ?? null,
     variant_count: (row.variant_count as number) ?? 0,
   };
   if (!settings) return product;
@@ -259,6 +269,8 @@ function mapSearchProductRow(
     image: firstImage(row.first_images as string | null),
     min_price: (row.min_price as number | null) ?? null,
     max_price: (row.max_price as number | null) ?? null,
+    min_base_price: (row.min_base_price as number | null) ?? null,
+    max_base_price: (row.max_base_price as number | null) ?? null,
   };
   if (!settings) return product;
 

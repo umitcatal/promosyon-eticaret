@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 5;
+const MIGRATION_VERSION = 6;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -520,6 +520,43 @@ function addGroupColumn(db: Db): void {
   `);
 }
 
+function createDiscountTables(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS discount_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT,
+      percent REAL NOT NULL CHECK (percent > 0 AND percent <= 100),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_discount_rules_category
+    ON discount_rules(category_id);
+
+    CREATE TABLE IF NOT EXISTS price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      variant_id INTEGER REFERENCES variants(id) ON DELETE SET NULL,
+      product_id INTEGER NOT NULL,
+      old_price REAL,
+      new_price REAL,
+      action TEXT NOT NULL,
+      rule_id INTEGER,
+      percent REAL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_price_history_variant
+    ON price_history(variant_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_price_history_created
+    ON price_history(created_at);
+  `);
+  if (!hasColumn(db, "variants", "base_price")) {
+    db.exec("ALTER TABLE variants ADD COLUMN base_price REAL");
+  }
+  if (!hasColumn(db, "variants", "discount_rule_id")) {
+    db.exec("ALTER TABLE variants ADD COLUMN discount_rule_id INTEGER");
+  }
+}
+
 function createIndexes(db: Db): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_pages_site ON pages(site_id, slug);
@@ -581,6 +618,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 5) {
       addGroupColumn(db);
+    }
+    if (version < 6) {
+      createDiscountTables(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

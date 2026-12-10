@@ -1,0 +1,588 @@
+import { db } from "./db";
+
+export type DiscountRule = {
+  id: number;
+  category_id: number | null;
+  percent: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PriceHistoryAction =
+  | "discount_apply"
+  | "discount_update"
+  | "discount_remove"
+  | "xml_sync"
+  | "manual_edit";
+
+export type PriceSyncEntry = {
+  variantId: number;
+  oldPrice: number | null;
+};
+
+export type ManualWriteEntry = {
+  variantId: number;
+  price: number | null;
+  oldPrice: number | null;
+};
+
+export type PriceHistoryRow = {
+  id: number;
+  variant_id: number | null;
+  product_id: number;
+  old_price: number | null;
+  new_price: number | null;
+  action: string;
+  rule_id: number | null;
+  percent: number | null;
+  created_at: string;
+  product_name: string;
+  product_code: string | null;
+  variant_name: string | null;
+};
+
+const EPSILON = 1e-9;
+
+export function roundPrice(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function discountedPrice(base: number, percent: number): number {
+  return roundPrice(base * (1 - percent / 100));
+}
+
+export function getActiveDiscountRules(): DiscountRule[] {
+  return db
+    .prepare("SELECT * FROM discount_rules WHERE is_active = 1")
+    .all() as DiscountRule[];
+}
+
+function loadCategoryParents(): Map<number, number | null> {
+  const rows = db
+    .prepare("SELECT id, parent_id FROM categories")
+    .all() as { id: number; parent_id: number | null }[];
+  return new Map(rows.map((row) => [row.id, row.parent_id]));
+}
+
+export function getEffectiveRuleForCategory(
+  categoryId: number | null,
+  activeRules: DiscountRule[],
+  parents?: Map<number, number | null>
+): DiscountRule | null {
+  const globalRule = activeRules.find((rule) => rule.category_id === null);
+  if (categoryId === null) {
+    return globalRule ?? null;
+  }
+
+  const byCategory = new Map<number, DiscountRule>();
+  for (const rule of activeRules) {
+    if (rule.category_id !== null) byCategory.set(rule.category_id, rule);
+  }
+
+  const parentMap = parents ?? loadCategoryParents();
+  let current: number | null = categoryId;
+  let depth = 0;
+  while (current !== null && depth < 20) {
+    const rule = byCategory.get(current);
+    if (rule) return rule;
+    current = parentMap.get(current) ?? null;
+    depth += 1;
+  }
+
+  return globalRule ?? null;
+}
+
+export function getEffectiveRuleForProduct(
+  productId: number,
+  activeRules: DiscountRule[]
+): DiscountRule | null {
+  const row = db
+    .prepare("SELECT category_id FROM products WHERE id = ?")
+    .get(productId) as { category_id: number | null } | undefined;
+  return getEffectiveRuleForCategory(row?.category_id ?? null, activeRules);
+}
+
+export function collectCategorySubtreeIds(rootId: number): number[] {
+  const parents = loadCategoryParents();
+  const children = new Map<number, number[]>();
+  for (const [id, parentId] of parents) {
+    if (parentId === null) continue;
+    const list = children.get(parentId) ?? [];
+    list.push(id);
+    children.set(parentId, list);
+  }
+
+  const ids: number[] = [];
+  const queue = [rootId];
+  while (queue.length > 0) {
+    const current = queue.shift() as number;
+    ids.push(current);
+    queue.push(...(children.get(current) ?? []));
+  }
+  return ids;
+}
+
+type VariantState = {
+  id: number;
+  price: number | null;
+  base_price: number | null;
+  discount_rule_id: number | null;
+  product_id: number;
+  category_id: number | null;
+  deleted_at: string | null;
+};
+
+const insertHistory = db.prepare(
+  `INSERT INTO price_history
+     (variant_id, product_id, old_price, new_price, action, rule_id, percent)
+   VALUES (?, ?, ?, ?, ?, ?, ?)`
+);
+
+function logPriceHistory(row: {
+  variantId: number;
+  productId: number;
+  oldPrice: number | null;
+  newPrice: number | null;
+  action: PriceHistoryAction;
+  ruleId: number | null;
+  percent: number | null;
+}): void {
+  insertHistory.run(
+    row.variantId,
+    row.productId,
+    row.oldPrice,
+    row.newPrice,
+    row.action,
+    row.ruleId,
+    row.percent
+  );
+}
+
+const selectVariantState = db.prepare(
+  `SELECT v.id, v.price, v.base_price, v.discount_rule_id, v.product_id,
+          p.category_id, p.deleted_at
+   FROM variants v
+   JOIN products p ON p.id = v.product_id
+   WHERE v.id = ?`
+);
+
+const updateVariantDiscount = db.prepare(
+  `UPDATE variants
+   SET base_price = ?, price = ?, discount_rule_id = ?, updated_at = datetime('now')
+   WHERE id = ?`
+);
+
+const clearVariantDiscount = db.prepare(
+  `UPDATE variants
+   SET base_price = NULL, discount_rule_id = NULL, updated_at = datetime('now')
+   WHERE id = ?`
+);
+
+/**
+ * Recomputes effective prices for the given variants against the active rules.
+ * Invariant: when a rule applies, price = discountedPrice(base_price, percent)
+ * and base_price holds the original pre-discount price. Never compounds.
+ */
+export function recomputeVariantPrices(
+  variantIds: number[],
+  opts?: { historyAction?: PriceHistoryAction }
+): number {
+  const uniqueIds = [...new Set(variantIds)];
+  if (uniqueIds.length === 0) return 0;
+  const run = db.transaction(() =>
+    recomputeInTransaction(uniqueIds, opts?.historyAction)
+  );
+  return run.immediate();
+}
+
+function recomputeInTransaction(
+  variantIds: number[],
+  historyAction?: PriceHistoryAction
+): number {
+  const activeRules = getActiveDiscountRules();
+  const parents = loadCategoryParents();
+  let changed = 0;
+
+  for (const variantId of variantIds) {
+    const state = selectVariantState.get(variantId) as VariantState | undefined;
+    if (!state) continue;
+
+    if (state.price === null) {
+      if (state.base_price !== null || state.discount_rule_id !== null) {
+        clearVariantDiscount.run(variantId);
+      }
+      continue;
+    }
+
+    if (state.deleted_at !== null) {
+      clearVariantDiscount.run(variantId);
+      continue;
+    }
+
+    const base = state.base_price ?? state.price;
+    const rule = getEffectiveRuleForCategory(
+      state.category_id,
+      activeRules,
+      parents
+    );
+    const newPrice = rule ? discountedPrice(base, rule.percent) : base;
+    const newBase = rule ? base : null;
+    const newRuleId = rule ? rule.id : null;
+
+    if (
+      Math.abs(newPrice - state.price) > EPSILON ||
+      state.base_price !== newBase ||
+      state.discount_rule_id !== newRuleId
+    ) {
+      updateVariantDiscount.run(newBase, newPrice, newRuleId, variantId);
+      logPriceHistory({
+        variantId,
+        productId: state.product_id,
+        oldPrice: state.price,
+        newPrice,
+        action: historyAction ?? (rule ? "discount_apply" : "discount_remove"),
+        ruleId: rule?.id ?? null,
+        percent: rule?.percent ?? null,
+      });
+      changed += 1;
+    }
+  }
+  return changed;
+}
+
+function scopeVariantIds(categoryId: number | null): number[] {
+  const rows =
+    categoryId === null
+      ? (db
+          .prepare(
+            `SELECT v.id FROM variants v
+             JOIN products p ON p.id = v.product_id
+             WHERE p.deleted_at IS NULL`
+          )
+          .all() as { id: number }[])
+      : (db
+          .prepare(
+            `SELECT v.id FROM variants v
+             JOIN products p ON p.id = v.product_id
+             WHERE p.deleted_at IS NULL AND p.category_id IN (${collectCategorySubtreeIds(categoryId)
+               .map(() => "?")
+               .join(", ")})`
+          )
+          .all(...collectCategorySubtreeIds(categoryId)) as { id: number }[]);
+  return rows.map((row) => row.id);
+}
+
+function restoreRuleVariants(
+  ruleId: number,
+  action: PriceHistoryAction
+): number[] {
+  const rows = db
+    .prepare(
+      `SELECT id, price, base_price, product_id
+       FROM variants WHERE discount_rule_id = ?`
+    )
+    .all(ruleId) as {
+    id: number;
+    price: number | null;
+    base_price: number | null;
+    product_id: number;
+  }[];
+
+  const restore = db.prepare(
+    `UPDATE variants
+     SET price = base_price, base_price = NULL, discount_rule_id = NULL,
+         updated_at = datetime('now')
+     WHERE id = ?`
+  );
+
+  const restoredIds: number[] = [];
+  for (const row of rows) {
+    if (row.base_price === null) {
+      clearVariantDiscount.run(row.id);
+      continue;
+    }
+    restore.run(row.id);
+    restoredIds.push(row.id);
+    logPriceHistory({
+      variantId: row.id,
+      productId: row.product_id,
+      oldPrice: row.price,
+      newPrice: row.base_price,
+      action,
+      ruleId,
+      percent: null,
+    });
+  }
+  return restoredIds;
+}
+
+export function saveDiscountRule(input: {
+  ruleId: number | null;
+  categoryId: number | null;
+  percent: number;
+  isActive: boolean;
+}): { ruleId: number; changed: number; restored: number } {
+  const percent = roundPrice(input.percent);
+
+  const run = db.transaction(() => {
+    const existing = input.ruleId
+      ? (db
+          .prepare("SELECT * FROM discount_rules WHERE id = ?")
+          .get(input.ruleId) as DiscountRule | undefined)
+      : undefined;
+
+    if (existing) {
+      const unchanged =
+        existing.percent === percent &&
+        existing.category_id === input.categoryId &&
+        existing.is_active === (input.isActive ? 1 : 0);
+      if (unchanged) {
+        return { ruleId: existing.id, changed: 0, restored: 0 };
+      }
+    }
+
+    let restoredIds: number[] = [];
+    let restored = 0;
+    if (existing && (input.categoryId !== existing.category_id || !input.isActive)) {
+      restoredIds = restoreRuleVariants(existing.id, "discount_remove");
+      restored = restoredIds.length;
+    }
+
+    const ruleId =
+      existing?.id ??
+      Number(
+        (
+          db
+            .prepare(
+              `INSERT INTO discount_rules (category_id, percent, is_active)
+               VALUES (?, ?, ?)`
+            )
+            .run(input.categoryId, percent, input.isActive ? 1 : 0) as {
+            lastInsertRowid: number;
+          }
+        ).lastInsertRowid
+      );
+
+    if (existing) {
+      db.prepare(
+        `UPDATE discount_rules
+         SET category_id = ?, percent = ?, is_active = ?, updated_at = datetime('now')
+         WHERE id = ?`
+      ).run(input.categoryId, percent, input.isActive ? 1 : 0, existing.id);
+    }
+
+    let changed = 0;
+    if (input.isActive) {
+      const scope = scopeVariantIds(input.categoryId);
+      const ids = [...new Set([...scope, ...restoredIds])];
+      changed = recomputeInTransaction(ids, "discount_update");
+    }
+
+    return { ruleId, changed, restored };
+  });
+
+  return run.immediate();
+}
+
+export function deleteDiscountRule(ruleId: number): {
+  restored: number;
+  reapplied: number;
+} {
+  const run = db.transaction(() => {
+    const restoredIds = restoreRuleVariants(ruleId, "discount_remove");
+    db.prepare("DELETE FROM discount_rules WHERE id = ?").run(ruleId);
+    const reapplied = recomputeInTransaction(restoredIds, "discount_apply");
+    return { restored: restoredIds.length, reapplied };
+  });
+  return run.immediate();
+}
+
+export function recomputeDiscountsForProductIds(productIds: number[]): number {
+  if (productIds.length === 0) return 0;
+  const placeholders = productIds.map(() => "?").join(", ");
+  const rows = db
+    .prepare(
+      `SELECT id FROM variants WHERE product_id IN (${placeholders})`
+    )
+    .all(...productIds) as { id: number }[];
+  return recomputeVariantPrices(rows.map((row) => row.id));
+}
+
+/**
+ * Caller has already written the new (raw) price into variants.price inside its
+ * own transaction. Treats the written price as the new base and re-applies the
+ * effective rule on top; clears discount fields when no rule applies.
+ */
+export function applyDiscountAfterManualWrite(
+  entries: ManualWriteEntry[]
+): void {
+  if (entries.length === 0) return;
+  const activeRules = getActiveDiscountRules();
+  const parents = loadCategoryParents();
+
+  for (const entry of entries) {
+    const state = selectVariantState.get(entry.variantId) as
+      | VariantState
+      | undefined;
+    if (!state) continue;
+
+    if (entry.price === null) {
+      clearVariantDiscount.run(entry.variantId);
+      logPriceHistory({
+        variantId: entry.variantId,
+        productId: state.product_id,
+        oldPrice: entry.oldPrice,
+        newPrice: null,
+        action: "manual_edit",
+        ruleId: null,
+        percent: null,
+      });
+      continue;
+    }
+
+    const rule =
+      state.deleted_at === null
+        ? getEffectiveRuleForCategory(state.category_id, activeRules, parents)
+        : null;
+
+    if (rule) {
+      const newPrice = discountedPrice(entry.price, rule.percent);
+      const unchanged =
+        state.price !== null &&
+        Math.abs(newPrice - state.price) <= EPSILON &&
+        state.base_price === entry.price &&
+        state.discount_rule_id === rule.id;
+      if (!unchanged) {
+        updateVariantDiscount.run(
+          entry.price,
+          newPrice,
+          rule.id,
+          entry.variantId
+        );
+        logPriceHistory({
+          variantId: entry.variantId,
+          productId: state.product_id,
+          oldPrice: entry.oldPrice,
+          newPrice,
+          action: "manual_edit",
+          ruleId: rule.id,
+          percent: rule.percent,
+        });
+      }
+    } else {
+      clearVariantDiscount.run(entry.variantId);
+      if (
+        entry.oldPrice !== null &&
+        Math.abs(entry.price - entry.oldPrice) > EPSILON
+      ) {
+        logPriceHistory({
+          variantId: entry.variantId,
+          productId: state.product_id,
+          oldPrice: entry.oldPrice,
+          newPrice: entry.price,
+          action: "manual_edit",
+          ruleId: null,
+          percent: null,
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Post-sync hook: for variants whose price was overwritten with a fresh XML
+ * price, adopts that price as the new base and re-applies the effective rule.
+ */
+export function reapplyDiscountsAfterSync(entries: PriceSyncEntry[]): number {
+  const unique = new Map<number, number | null>();
+  for (const entry of entries) unique.set(entry.variantId, entry.oldPrice);
+  if (unique.size === 0) return 0;
+
+  const run = db.transaction(() => {
+    const activeRules = getActiveDiscountRules();
+    const parents = loadCategoryParents();
+    let changed = 0;
+
+    for (const [variantId, oldPrice] of unique) {
+      const state = selectVariantState.get(variantId) as
+        | VariantState
+        | undefined;
+      if (!state) continue;
+
+      if (state.price === null) {
+        if (state.base_price !== null || state.discount_rule_id !== null) {
+          clearVariantDiscount.run(variantId);
+        }
+        continue;
+      }
+
+      if (state.deleted_at !== null) {
+        clearVariantDiscount.run(variantId);
+        continue;
+      }
+
+      const rule = getEffectiveRuleForCategory(
+        state.category_id,
+        activeRules,
+        parents
+      );
+
+      if (rule) {
+        const newPrice = discountedPrice(state.price, rule.percent);
+        updateVariantDiscount.run(state.price, newPrice, rule.id, variantId);
+        logPriceHistory({
+          variantId,
+          productId: state.product_id,
+          oldPrice,
+          newPrice,
+          action: "xml_sync",
+          ruleId: rule.id,
+          percent: rule.percent,
+        });
+        changed += 1;
+      } else {
+        if (state.base_price !== null || state.discount_rule_id !== null) {
+          clearVariantDiscount.run(variantId);
+          changed += 1;
+        }
+        if (oldPrice !== null && Math.abs(state.price - oldPrice) > EPSILON) {
+          logPriceHistory({
+            variantId,
+            productId: state.product_id,
+            oldPrice,
+            newPrice: state.price,
+            action: "xml_sync",
+            ruleId: null,
+            percent: null,
+          });
+        }
+      }
+    }
+    return changed;
+  });
+
+  return run.immediate();
+}
+
+export function fetchDiscountRules(): DiscountRule[] {
+  return db
+    .prepare(
+      "SELECT * FROM discount_rules ORDER BY (category_id IS NOT NULL), id"
+    )
+    .all() as DiscountRule[];
+}
+
+export function fetchRecentPriceHistory(limit = 50): PriceHistoryRow[] {
+  return db
+    .prepare(
+      `SELECT h.*, p.name AS product_name, p.code AS product_code,
+              v.attr_name AS variant_name
+       FROM price_history h
+       LEFT JOIN products p ON p.id = h.product_id
+       LEFT JOIN variants v ON v.id = h.variant_id
+       ORDER BY h.id DESC
+       LIMIT ?`
+    )
+    .all(limit) as PriceHistoryRow[];
+}

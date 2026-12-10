@@ -39,6 +39,8 @@ export type VariantRow = {
   price: number | null;
   net_price: number | null;
   discount: number | null;
+  base_price: number | null;
+  discount_rule_id: number | null;
   stock: number | null;
   price_updated_at: string | null;
   price_source: string | null;
@@ -52,6 +54,8 @@ export type ProductListItem = ProductRow & {
   image: string | null;
   min_price: number | null;
   max_price: number | null;
+  min_base_price: number | null;
+  max_base_price: number | null;
   variant_count: number;
 };
 
@@ -268,6 +272,8 @@ export type SearchProductItem = {
   image: string | null;
   min_price: number | null;
   max_price: number | null;
+  min_base_price: number | null;
+  max_base_price: number | null;
 };
 
 export type SearchCategoryItem = {

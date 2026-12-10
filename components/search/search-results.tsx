@@ -170,7 +170,12 @@ function SearchProductCard({ product }: { product: SearchProductItem }) {
           {product.name}
         </h3>
         <div className="mt-auto pt-1.5">
-          <PriceLabel max={product.max_price} min={product.min_price} />
+          <PriceLabel
+            baseMax={product.max_base_price}
+            baseMin={product.min_base_price}
+            max={product.max_price}
+            min={product.min_price}
+          />
         </div>
       </div>
     </Link>

@@ -72,6 +72,8 @@ db.exec(`
     price REAL,
     net_price REAL,
     discount REAL,
+    base_price REAL,
+    discount_rule_id INTEGER,
     stock INTEGER,
     price_updated_at TEXT,
     price_source TEXT,

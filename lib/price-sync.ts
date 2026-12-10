@@ -1,4 +1,8 @@
 import { db, getSetting } from "./db";
+import {
+  reapplyDiscountsAfterSync,
+  type PriceSyncEntry,
+} from "./discounts";
 
 export type PriceSyncResult = {
   updated: number;
@@ -39,15 +43,37 @@ export async function syncPrices(): Promise<PriceSyncResult> {
       SELECT id FROM products WHERE code = ? AND source = 'xml'
     )
   `);
+  const readByProductCode = db.prepare(`
+    SELECT v.id, v.price FROM variants v
+    JOIN products p ON p.id = v.product_id
+    WHERE p.code = ? AND p.source = 'xml'
+  `);
 
   let updated = 0;
+  const changedVariants: PriceSyncEntry[] = [];
   const run = db.transaction(() => {
     for (const record of records) {
+      const before = readByProductCode.all(record.code) as {
+        id: number;
+        price: number | null;
+      }[];
+      for (const row of before) {
+        if (
+          row.price === null ||
+          Math.abs(row.price - record.price) > 1e-9
+        ) {
+          changedVariants.push({ variantId: row.id, oldPrice: row.price });
+        }
+      }
       const info = updateByProductCode.run(record.price, record.code);
       updated += info.changes;
     }
   });
   run();
+
+  if (changedVariants.length > 0) {
+    reapplyDiscountsAfterSync(changedVariants);
+  }
 
   return { updated, source: url };
 }

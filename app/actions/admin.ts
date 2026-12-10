@@ -8,6 +8,12 @@ import {
   parseGoogleTagId,
 } from "@/lib/analytics";
 import { db, setSetting } from "@/lib/db";
+import {
+  applyDiscountAfterManualWrite,
+  recomputeDiscountsForProductIds,
+  collectCategorySubtreeIds,
+  type ManualWriteEntry,
+} from "@/lib/discounts";
 import { CATALOG_SETTING_KEY, isCatalogExternalUrl, type CatalogSettings } from "@/lib/catalog";
 import { readCatalogSettings } from "@/lib/catalog-settings";
 import {
@@ -245,16 +251,29 @@ export async function updateProductAction(
         `UPDATE variants SET price = ?, price_source = ?, price_updated_at = datetime('now'), is_hidden = ?
          WHERE id = ?`
       );
+      const readVariantPrice = db.prepare(
+        "SELECT price FROM variants WHERE id = ?"
+      );
+      const priceEntries: ManualWriteEntry[] = [];
       for (const variant of variants) {
         const price = parsePrice(formData.get(`price_${variant.id}`));
         const hidden = formData.get(`hidden_${variant.id}`) === "on" ? 1 : 0;
+        const before = readVariantPrice.get(variant.id) as
+          | { price: number | null }
+          | undefined;
         updateVariant.run(
           price,
           price === null ? null : "manual",
           hidden,
           variant.id
         );
+        priceEntries.push({
+          variantId: variant.id,
+          price,
+          oldPrice: before?.price ?? null,
+        });
       }
+      applyDiscountAfterManualWrite(priceEntries);
     });
     run();
   } catch (error) {
@@ -420,10 +439,17 @@ async function updateManualProduct({
       );
 
       const kept = new Set<number>();
+      const readVariantPrice = db.prepare(
+        "SELECT price FROM variants WHERE id = ?"
+      );
+      const priceEntries: ManualWriteEntry[] = [];
       for (const variant of variants) {
         const priceSource = variant.price === null ? null : "manual";
         if (variant.id !== undefined && existingIds.has(variant.id)) {
           kept.add(variant.id);
+          const before = readVariantPrice.get(variant.id) as
+            | { price: number | null }
+            | undefined;
           updateVariant.run(
             variant.name,
             JSON.stringify(variant.images),
@@ -435,6 +461,11 @@ async function updateManualProduct({
             variant.id,
             productId
           );
+          priceEntries.push({
+            variantId: variant.id,
+            price: variant.price,
+            oldPrice: before?.price ?? null,
+          });
         } else {
           insertVariant.run(
             nextId++,
@@ -447,8 +478,14 @@ async function updateManualProduct({
             priceSource,
             variant.isHidden ? 1 : 0
           );
+          priceEntries.push({
+            variantId: nextId - 1,
+            price: variant.price,
+            oldPrice: null,
+          });
         }
       }
+      applyDiscountAfterManualWrite(priceEntries);
 
       const removeVariant = db.prepare(
         "DELETE FROM variants WHERE id = ? AND product_id = ? AND source = 'manual'"
@@ -602,6 +639,19 @@ export async function updateCategoryAction(
       metaDescription,
       categoryId
     );
+
+    if (parentId !== existing.parent_id) {
+      const subtreeIds = collectCategorySubtreeIds(categoryId);
+      const productRows = db
+        .prepare(
+          `SELECT id FROM products
+           WHERE category_id IN (${subtreeIds.map(() => "?").join(", ")})`
+        )
+        .all(...subtreeIds) as { id: number }[];
+      recomputeDiscountsForProductIds(
+        productRows.map((row) => row.id)
+      );
+    }
 
     if (existing.image_url && existing.image_url !== imageUrl) {
       await deleteCategoryImage(existing.image_url);

@@ -134,6 +134,7 @@ async function ProductContent({
     name: variant.attr_name || product.name,
     images: parseImages(variant.images),
     price: variant.price,
+    basePrice: variant.base_price,
     stock: variant.stock,
   }));
 

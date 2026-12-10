@@ -15,6 +15,7 @@ export type ProductDetailVariant = {
   name: string;
   images: string[];
   price: number | null;
+  basePrice: number | null;
   stock: number | null;
 };
 
@@ -331,9 +332,24 @@ export function ProductDetail({
         </div>
 
         <div className="flex flex-col">
+          {selected && selected.basePrice != null &&
+          selected.price != null &&
+          selected.basePrice > selected.price ? (
+            <p className="font-display text-sm font-medium tabular-nums text-ink-muted line-through decoration-ink-muted/70">
+              {formatPrice(selected.basePrice)}
+            </p>
+          ) : null}
           {priceLabel ? (
-            <p className="font-display text-[2rem] leading-none font-semibold text-ink">
-              {priceLabel}
+            <p className="flex items-baseline gap-2 font-display text-[2rem] leading-none font-semibold text-ink">
+              <span>{priceLabel}</span>
+              {selected && selected.basePrice != null &&
+              selected.price != null &&
+              selected.basePrice > selected.price ? (
+                <span className="rounded-sm bg-brand-50 px-2 py-1 font-mono text-xs font-semibold tracking-tight text-brand-700">
+                  %{Math.round((1 - selected.price / selected.basePrice) * 100)}{" "}
+                  indirim
+                </span>
+              ) : null}
             </p>
           ) : (
             <p className="w-fit border-b border-brass-500 pb-1 font-mono text-[11px] tracking-[0.2em] text-brass-700 uppercase">

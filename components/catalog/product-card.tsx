@@ -40,7 +40,12 @@ export function ProductCard({
             {product.name}
           </h3>
           <div className="mt-auto pt-3">
-            <PriceLabel max={product.max_price} min={product.min_price} />
+            <PriceLabel
+              baseMax={product.max_base_price}
+              baseMin={product.min_base_price}
+              max={product.max_price}
+              min={product.min_price}
+            />
           </div>
         </div>
       </Link>
@@ -106,7 +111,12 @@ export function ProductLedger({ products }: { products: ProductListItem[] }) {
                   {product.name}
                 </span>
                 <span className="shrink-0 sm:ml-auto sm:text-right">
-                  <PriceLabel max={product.max_price} min={product.min_price} />
+                  <PriceLabel
+                    baseMax={product.max_base_price}
+                    baseMin={product.min_base_price}
+                    max={product.max_price}
+                    min={product.min_price}
+                  />
                 </span>
               </span>
             </Link>

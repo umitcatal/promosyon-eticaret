@@ -1,5 +1,9 @@
 import { backfillCategoryImages } from "./category-images";
 import { db, setSetting } from "./db";
+import {
+  reapplyDiscountsAfterSync,
+  type PriceSyncEntry,
+} from "./discounts";
 import { MANUAL_ID_BASE } from "./manual-products";
 import { slugify } from "./slug";
 import {
@@ -184,6 +188,9 @@ export async function syncCatalog(): Promise<SyncResult> {
     `UPDATE variants SET price = ?, price_source = 'xml', price_updated_at = datetime('now')
      WHERE id = ?`
   );
+  const readVariantPrice = db.prepare(
+    "SELECT price FROM variants WHERE id = ?"
+  );
 
   const run = db.transaction((items: PreparedRecord[]) => {
     db.exec("DELETE FROM sync_seen_products");
@@ -191,6 +198,7 @@ export async function syncCatalog(): Promise<SyncResult> {
 
     const categoryCache = new Map<string, number>();
     const usedCategoryIds = new Set<number>();
+    const priceChangedVariants: PriceSyncEntry[] = [];
     let priceUpdated = 0;
     let codeTransfers = 0;
 
@@ -288,10 +296,24 @@ export async function syncCatalog(): Promise<SyncResult> {
         });
         markVariant.run(variant.variantId);
         if (variant.price !== null) {
-          priceUpdated += updateVariantPrice.run(
+          const before = readVariantPrice.get(variant.variantId) as
+            | { price: number | null }
+            | undefined;
+          const oldPrice = before?.price ?? null;
+          const changes = updateVariantPrice.run(
             variant.price,
             variant.variantId
           ).changes;
+          if (changes > 0) priceUpdated += changes;
+          if (
+            oldPrice === null ||
+            Math.abs(oldPrice - variant.price) > 1e-9
+          ) {
+            priceChangedVariants.push({
+              variantId: variant.variantId,
+              oldPrice,
+            });
+          }
         }
       }
     }
@@ -319,10 +341,14 @@ export async function syncCatalog(): Promise<SyncResult> {
       deactivatedVariants,
       priceUpdated,
       codeTransfers,
+      priceChangedVariants,
     };
   });
 
   const result = run(prepared);
+  if (result.priceChangedVariants.length > 0) {
+    reapplyDiscountsAfterSync(result.priceChangedVariants);
+  }
   const categoryImages = backfillCategoryImages();
   const fullResult: SyncResult = {
     ...result,
