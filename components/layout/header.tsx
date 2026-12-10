@@ -18,6 +18,7 @@ import {
   getHeaderCatalog,
   getMenuItemsCount,
   getMenuNavItems,
+  getSearchPlaceholder,
 } from "@/lib/queries";
 import type { MenuNavItem } from "@/lib/types";
 
@@ -31,12 +32,14 @@ function UserMenuFallback() {
 }
 
 export async function Header() {
-  const [menuItems, menuCount, tree, catalog] = await Promise.all([
-    getMenuNavItems(),
-    getMenuItemsCount(),
-    getCategoryTree(),
-    getHeaderCatalog(),
-  ]);
+  const [menuItems, menuCount, tree, catalog, searchPlaceholder] =
+    await Promise.all([
+      getMenuNavItems(),
+      getMenuItemsCount(),
+      getCategoryTree(),
+      getHeaderCatalog(),
+      getSearchPlaceholder(),
+    ]);
   const catalogHref = getCatalogHref(catalog);
   const navItems: MenuNavItem[] =
     menuCount > 0
@@ -53,7 +56,7 @@ export async function Header() {
 
   return (
     <ScrollHeaderFrame>
-      <SearchProvider>
+      <SearchProvider placeholder={searchPlaceholder}>
         <div data-collapse>
           <div>
             <div className="border-b border-line/80">

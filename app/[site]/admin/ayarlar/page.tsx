@@ -9,6 +9,7 @@ import { GoogleTagForm } from "@/components/admin/google-tag-form";
 import { MailSettingsForm } from "@/components/admin/mail-settings-form";
 import { QuoteContactForm } from "@/components/admin/quote-contact-form";
 import { SettingsForm } from "@/components/admin/settings-form";
+import { SearchPlaceholderForm } from "@/components/admin/search-placeholder-form";
 import { VatRateForm } from "@/components/admin/vat-rate-form";
 import { WhatsAppSettingsForm } from "@/components/admin/whatsapp-settings-form";
 import { getGoogleTagIdSetting } from "@/lib/analytics";
@@ -25,6 +26,7 @@ import {
   getProductAffixSettings,
   getSiteSetting,
 } from "@/lib/site-settings";
+import { readSearchPlaceholderSettings } from "@/lib/search-placeholder-settings";
 import { readWhatsAppSupport } from "@/lib/whatsapp-settings";
 import { DEFAULT_PRODUCT_XML_URL } from "@/lib/xml";
 
@@ -48,6 +50,7 @@ export default async function AdminSettingsPage() {
   const productAffix = getProductAffixSettings(siteId);
   const quoteContact = readQuoteContactSettings(siteId);
   const catalog = readCatalogSettings(siteId);
+  const searchPlaceholder = readSearchPlaceholderSettings(siteId);
   const productXmlUrl =
     process.env.PRODUCT_XML_URL || DEFAULT_PRODUCT_XML_URL;
   const variantPrices = db
@@ -115,6 +118,19 @@ export default async function AdminSettingsPage() {
         </p>
         <div className="mt-4">
           <CatalogForm settings={catalog} />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <h3 className="text-base font-bold text-zinc-900">Arama Kutusu</h3>
+        <p className="mt-1 text-sm leading-6 text-zinc-500">
+          Header&apos;daki arama kutusunun boş hâlinde görünen metni yönetin.
+          Birden fazla metin girildiğinde bunlar sırayla harf harf yazılıp
+          silinerek ziyaretçinin dikkati arama kutusuna çekilir. Ayarlar her
+          alan adı için ayrı saklanır.
+        </p>
+        <div className="mt-4">
+          <SearchPlaceholderForm settings={searchPlaceholder} />
         </div>
       </section>
 

@@ -74,6 +74,7 @@ function MobileSheet() {
   const {
     query,
     setQuery,
+    placeholderText,
     closeSearch,
     submitAll,
     activeKey,
@@ -122,7 +123,7 @@ function MobileSheet() {
               name="q"
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={handleInputKeyDown}
-              placeholder="Ürün, kategori veya kod ara"
+              placeholder={placeholderText}
               role="combobox"
               spellCheck={false}
               type="search"

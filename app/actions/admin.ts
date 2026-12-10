@@ -48,6 +48,11 @@ import {
   QUOTE_PHONE_SETTING_KEY,
 } from "@/lib/quote-contact";
 import { syncCatalog } from "@/lib/sync";
+import {
+  DEFAULT_SEARCH_HINTS,
+  SEARCH_PLACEHOLDER_SETTING_KEY,
+  parseSearchHintsText,
+} from "@/lib/search-placeholder";
 import { siteTag } from "@/lib/cache-tags";
 import { getAdminSiteId } from "@/lib/site-request";
 import { slugify } from "@/lib/slug";
@@ -1021,6 +1026,45 @@ export async function saveWhatsAppSettingsAction(
   return {
     ok: true,
     message: `WhatsApp destek hattı ${formatWhatsAppNumber(number)} numarasına yönlendirildi.`,
+    nonce: crypto.randomUUID(),
+  };
+}
+
+export async function saveSearchPlaceholderSettingsAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+
+  const enabled = formData.get("searchPlaceholderEnabled") === "on";
+  const parsed = parseSearchHintsText(
+    String(formData.get("searchPlaceholderHints") ?? "")
+  );
+
+  if ("error" in parsed) {
+    return { error: parsed.error };
+  }
+  if (enabled && parsed.hints.length === 0) {
+    return {
+      error: "Animasyonu açık tutmak için en az bir arama metni girin.",
+    };
+  }
+
+  const hints = parsed.hints.length ? parsed.hints : [...DEFAULT_SEARCH_HINTS];
+  setSiteSetting(
+    siteId,
+    SEARCH_PLACEHOLDER_SETTING_KEY,
+    JSON.stringify({ enabled, hints })
+  );
+  updateTag("settings");
+  updateTag(siteTag(siteId, "settings"));
+
+  return {
+    ok: true,
+    message: enabled
+      ? "Arama kutusu metinleri kaydedildi; animasyon sırayla yazılıp silinerek oynatılacak."
+      : "Arama kutusu animasyonu kapatıldı; sabit metin gösterilecek.",
     nonce: crypto.randomUUID(),
   };
 }

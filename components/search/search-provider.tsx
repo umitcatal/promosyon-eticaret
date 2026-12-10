@@ -14,8 +14,10 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { normalizeSearchQuery } from "@/lib/search-fold";
+import type { SearchPlaceholderSettings } from "@/lib/search-placeholder";
 import type { SearchTypeaheadResult } from "@/lib/types";
 import { SearchOverlay } from "./search-overlay";
+import { useTypewriterPlaceholder } from "./use-typewriter-placeholder";
 
 export type SearchSource = "desktop" | "mobile";
 export type SearchStatus = "idle" | "loading" | "success" | "error";
@@ -27,6 +29,7 @@ type SearchContextValue = {
   source: SearchSource | null;
   query: string;
   normalizedQuery: string;
+  placeholderText: string;
   setQuery: (value: string) => void;
   openSearch: (source: SearchSource, trigger?: HTMLElement | null) => void;
   closeSearch: (options?: { restoreFocus?: boolean }) => void;
@@ -56,10 +59,17 @@ export function useSearch() {
   return value;
 }
 
-export function SearchProvider({ children }: { children: ReactNode }) {
+export function SearchProvider({
+  children,
+  placeholder,
+}: {
+  children: ReactNode;
+  placeholder: SearchPlaceholderSettings;
+}) {
   const router = useRouter();
   const listboxId = useId();
   const triggerRef = useRef<HTMLElement | null>(null);
+  const placeholderText = useTypewriterPlaceholder(placeholder);
 
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<SearchSource | null>(null);
@@ -331,6 +341,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     source,
     query,
     normalizedQuery,
+    placeholderText,
     setQuery,
     openSearch,
     closeSearch,

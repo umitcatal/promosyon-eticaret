@@ -14,6 +14,8 @@ import {
 import { foldTr, normalizeSearchQuery, toLikePattern } from "./search-fold";
 import { resolveProductDescription } from "./product-descriptions";
 import { resolveProductSeo } from "./product-seo";
+import { readSearchPlaceholderSettings } from "./search-placeholder-settings";
+import type { SearchPlaceholderSettings } from "./search-placeholder";
 import {
   siteFeaturedExpr,
   siteVisibleWhere,
@@ -583,6 +585,15 @@ export async function getWhatsAppSupport(): Promise<WhatsAppSupport> {
   cacheTag("settings", siteTag(siteId, "settings"));
 
   return readWhatsAppSupport(siteId);
+}
+
+export async function getSearchPlaceholder(): Promise<SearchPlaceholderSettings> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("settings", siteTag(siteId, "settings"));
+
+  return readSearchPlaceholderSettings(siteId);
 }
 
 export async function getQuoteContact(): Promise<QuoteContact> {

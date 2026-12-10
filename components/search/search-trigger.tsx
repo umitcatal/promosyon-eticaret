@@ -26,6 +26,7 @@ export function DesktopSearchTrigger({ className }: { className?: string }) {
     open,
     query,
     normalizedQuery,
+    placeholderText,
     setQuery,
     openSearch,
     submitAll,
@@ -81,7 +82,7 @@ export function DesktopSearchTrigger({ className }: { className?: string }) {
             }
           }}
           onKeyDown={onKeyDown}
-          placeholder="Ürün, kategori veya kod ara"
+          placeholder={placeholderText}
           ref={inputRef}
           role="combobox"
           spellCheck={false}
@@ -94,7 +95,7 @@ export function DesktopSearchTrigger({ className }: { className?: string }) {
 }
 
 export function MobileSearchTrigger({ className }: { className?: string }) {
-  const { open, query, openSearch } = useSearch();
+  const { open, query, placeholderText, openSearch } = useSearch();
 
   return (
     <Link
@@ -124,7 +125,7 @@ export function MobileSearchTrigger({ className }: { className?: string }) {
             query ? "text-ink" : "text-ink-muted/70"
           }`}
         >
-          {query || "Ürün, kategori veya kod ara"}
+          {query || placeholderText || "\u00A0"}
         </span>
       </span>
     </Link>
