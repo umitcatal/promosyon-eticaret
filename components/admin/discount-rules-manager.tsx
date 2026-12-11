@@ -56,12 +56,12 @@ function RuleForm({
             defaultValue={editingRule?.percent ?? ""}
             id="discount-percent"
             inputMode="decimal"
-            max={100}
-            min={0.1}
+            max={99}
+            min={1}
             name="percent"
             placeholder="20"
             required
-            step="0.5"
+            step="any"
             type="number"
           />
         </div>

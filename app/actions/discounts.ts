@@ -53,8 +53,8 @@ function parseRuleInput(formData: FormData): {
   const percent = Number(
     String(formData.get("percent") ?? "").trim().replace(",", ".")
   );
-  if (!Number.isFinite(percent) || percent <= 0 || percent > 100) {
-    return { error: "İndirim oranı 0 ile 100 arasında olmalıdır." };
+  if (!Number.isFinite(percent) || percent < 1 || percent > 99) {
+    return { error: "İndirim oranı %1 ile %99 arasında olmalıdır." };
   }
 
   return {
