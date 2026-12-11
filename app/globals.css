@@ -455,7 +455,7 @@ body {
   -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 96%);
   interpolate-size: allow-keywords;
   mask-image: linear-gradient(to bottom, #000 55%, transparent 96%);
-  max-height: 9rem;
+  max-height: var(--seo-collapsed-height, 9rem);
   overflow: hidden;
 }
 

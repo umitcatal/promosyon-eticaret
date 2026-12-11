@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { getAdminSiteId } from "@/lib/site-request";
 import {
   clampItemLimit,
+  clampSeoCollapsedHeight,
   DEFAULT_PROCESS_STEPS,
   DEFAULT_REFERENCES_CONFIG,
   HOME_WIDGET_META,
@@ -20,6 +21,7 @@ import {
   normalizeCollectionConfig,
   normalizeProcessSteps,
   normalizeReferencesConfig,
+  SEO_COLLAPSED_HEIGHT_DEFAULT_REM,
 } from "@/lib/home-widgets";
 import { sanitizeRichText } from "@/lib/sanitize";
 import type {
@@ -149,7 +151,11 @@ export async function createHomeWidgetAction(
       ? JSON.stringify({ steps: DEFAULT_PROCESS_STEPS })
       : type === "seo_text"
         ? JSON.stringify({
-            seo: { content: "", collapsedByDefault: true },
+            seo: {
+              content: "",
+              collapsedByDefault: true,
+              collapsedHeight: SEO_COLLAPSED_HEIGHT_DEFAULT_REM,
+            },
           })
         : type === "collection" && collectionConfig
           ? JSON.stringify({ collection: collectionConfig })
@@ -321,6 +327,9 @@ export async function updateHomeWidgetAction(
       seo: {
         content: sanitizeRichText(String(formData.get("seoContent") ?? "")),
         collapsedByDefault: formData.get("collapsedByDefault") === "on",
+        collapsedHeight: clampSeoCollapsedHeight(
+          formData.get("seoCollapsedHeight")
+        ),
       },
     });
   } else if (type === "collection" && collectionConfig) {

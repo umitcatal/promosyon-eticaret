@@ -185,6 +185,8 @@ export type HomeProcessStep = {
 export type HomeSeoTextConfig = {
   content: string;
   collapsedByDefault: boolean;
+  /** Collapsed viewport height in rem. */
+  collapsedHeight: number;
 };
 
 export type CollectionSlideStep = "page" | "item";

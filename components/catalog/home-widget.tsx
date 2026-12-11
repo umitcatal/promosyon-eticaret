@@ -394,6 +394,7 @@ function SeoTextWidget({ widget }: { widget: HomeWidgetWithBanners }) {
       <section className="mt-16 border-t border-line pt-8 sm:mt-24 sm:pt-10">
         <SeoTextBlock
           collapsedByDefault={seo.collapsedByDefault}
+          collapsedHeightRem={seo.collapsedHeight}
           html={sanitizeRichText(seo.content)}
           id={widget.id}
         />

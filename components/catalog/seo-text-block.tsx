@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 export function SeoTextBlock({
   collapsedByDefault,
+  collapsedHeightRem,
   html,
   id,
 }: {
   collapsedByDefault: boolean;
+  collapsedHeightRem: number;
   html: string;
   id: number;
 }) {
@@ -27,6 +29,10 @@ export function SeoTextBlock({
     return () => observer.disconnect();
   }, []);
 
+  const collapseStyle = {
+    "--seo-collapsed-height": `${collapsedHeightRem}rem`,
+  } as CSSProperties;
+
   return (
     <div>
       <div
@@ -34,6 +40,7 @@ export function SeoTextBlock({
         data-seo-open={open ? "true" : "false"}
         id={regionId}
         ref={clipRef}
+        style={collapseStyle}
       >
         <div className="rich-text" dangerouslySetInnerHTML={{ __html: html }} />
       </div>

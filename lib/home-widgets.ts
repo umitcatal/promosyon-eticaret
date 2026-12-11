@@ -197,6 +197,10 @@ export const HOME_WIDGET_TYPE_OPTIONS = HOME_WIDGET_TYPES.map((value) => ({
   description: HOME_WIDGET_META[value].description,
 }));
 
+export const SEO_COLLAPSED_HEIGHT_MIN_REM = 4;
+export const SEO_COLLAPSED_HEIGHT_MAX_REM = 48;
+export const SEO_COLLAPSED_HEIGHT_DEFAULT_REM = 9;
+
 export const BANNER_LAYOUT_OPTIONS: readonly {
   value: HomeWidgetBannerLayout;
   label: string;
@@ -454,6 +458,15 @@ export function normalizeProcessSteps(input: unknown): HomeProcessStep[] {
     .slice(0, 8);
 }
 
+export function clampSeoCollapsedHeight(value: unknown): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return SEO_COLLAPSED_HEIGHT_DEFAULT_REM;
+  return Math.min(
+    SEO_COLLAPSED_HEIGHT_MAX_REM,
+    Math.max(SEO_COLLAPSED_HEIGHT_MIN_REM, Math.round(parsed))
+  );
+}
+
 export function normalizeSeoText(
   input: unknown
 ): HomeSeoTextConfig | undefined {
@@ -461,7 +474,11 @@ export function normalizeSeoText(
     return undefined;
   }
 
-  const record = input as { content?: unknown; collapsedByDefault?: unknown };
+  const record = input as {
+    content?: unknown;
+    collapsedByDefault?: unknown;
+    collapsedHeight?: unknown;
+  };
   const content = typeof record.content === "string" ? record.content : "";
   const hasVisibleText = content
     .replace(/<[^>]*>/g, "")
@@ -473,6 +490,7 @@ export function normalizeSeoText(
   return {
     content,
     collapsedByDefault: record.collapsedByDefault === true,
+    collapsedHeight: clampSeoCollapsedHeight(record.collapsedHeight),
   };
 }
 

@@ -31,6 +31,9 @@ import {
   HOME_WIDGET_META,
   HOME_WIDGET_TYPE_OPTIONS,
   REFERENCES_SPEED_LABELS,
+  SEO_COLLAPSED_HEIGHT_DEFAULT_REM,
+  SEO_COLLAPSED_HEIGHT_MAX_REM,
+  SEO_COLLAPSED_HEIGHT_MIN_REM,
 } from "@/lib/home-widgets";
 import type {
   CarouselStyleConfig,
@@ -193,10 +196,12 @@ function widgetSummary(
       if (!config) return "Varsayılan slider ayarları";
       return `${carouselSummary(widget.item_limit, config)} • tarayıcıda saklanır`;
     }
-    case "seo_text":
-      return widget.config.seo
-        ? "Zengin metin"
-        : "İçerik boş — ana sayfada görünmez";
+    case "seo_text": {
+      const seo = widget.config.seo;
+      if (!seo) return "İçerik boş — ana sayfada görünmez";
+      if (!seo.collapsedByDefault) return "Zengin metin • açık başlar";
+      return `Zengin metin • kapalı ${seo.collapsedHeight}rem`;
+    }
     default:
       return "Görseller Slider ekranından yönetilir";
   }
@@ -769,18 +774,42 @@ function WidgetEditForm({
               name="seoContent"
             />
           </div>
-          <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-            <input
-              className="h-4 w-4 accent-orange-600"
-              defaultChecked={widget.config.seo?.collapsedByDefault ?? true}
-              name="collapsedByDefault"
-              type="checkbox"
-            />
-            Kapalı başlasın
-          </label>
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
+              <input
+                className="h-4 w-4 accent-orange-600"
+                defaultChecked={widget.config.seo?.collapsedByDefault ?? true}
+                name="collapsedByDefault"
+                type="checkbox"
+              />
+              Kapalı başlasın
+            </label>
+            <div className="w-40">
+              <label className={labelClass} htmlFor={`seo-height-${widget.id}`}>
+                Kapalı yükseklik (rem)
+              </label>
+              <input
+                className={inputClass}
+                defaultValue={
+                  widget.config.seo?.collapsedHeight ??
+                  SEO_COLLAPSED_HEIGHT_DEFAULT_REM
+                }
+                id={`seo-height-${widget.id}`}
+                max={SEO_COLLAPSED_HEIGHT_MAX_REM}
+                min={SEO_COLLAPSED_HEIGHT_MIN_REM}
+                name="seoCollapsedHeight"
+                step={1}
+                type="number"
+              />
+            </div>
+          </div>
           <p className="text-xs text-zinc-400">
-            Kapalı başladığında yalnızca metnin üst kısmı görünür, altta
-            karararak biter. İşaretsizse ana sayfada açık gelir.
+            Kapalı başladığında yalnızca bu yükseklik kadar metin görünür, altta
+            karararak biter. {SEO_COLLAPSED_HEIGHT_MIN_REM}–
+            {SEO_COLLAPSED_HEIGHT_MAX_REM} rem (≈
+            {SEO_COLLAPSED_HEIGHT_MIN_REM * 16}–
+            {SEO_COLLAPSED_HEIGHT_MAX_REM * 16}px) arasında olabilir. İşaretsizse
+            ana sayfada açık gelir.
           </p>
         </div>
       ) : null}
