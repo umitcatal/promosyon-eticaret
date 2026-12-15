@@ -157,6 +157,7 @@ db.exec(`
     site_id INTEGER NOT NULL DEFAULT 1 REFERENCES sites(id) ON DELETE CASCADE,
     source TEXT NOT NULL,
     destination TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'redirect',
     status_code INTEGER NOT NULL DEFAULT 301,
     note TEXT,
     active INTEGER NOT NULL DEFAULT 1,
@@ -286,6 +287,7 @@ function ensureColumn(
     | "home_widgets"
     | "orders"
     | "products"
+    | "redirects"
     | "variants",
   column: string,
   definition: string
@@ -338,6 +340,11 @@ ensureColumn("products", "deleted_at", "TEXT");
 ensureColumn("products", "deleted_active", "INTEGER");
 ensureColumn("categories", "meta_title", "TEXT");
 ensureColumn("categories", "meta_description", "TEXT");
+ensureColumn(
+  "redirects",
+  "mode",
+  "TEXT NOT NULL DEFAULT 'redirect'"
+);
 
 db.exec(`
   CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_user_idempotency

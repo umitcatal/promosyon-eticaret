@@ -9,11 +9,14 @@ import {
   type RedirectSource,
 } from "./redirect-pattern";
 
+export type RedirectMode = "redirect" | "rewrite";
+
 export type RedirectRule = {
   id: number;
   site_id: number;
   source: string;
   destination: string;
+  mode: RedirectMode;
   status_code: number;
   note: string | null;
   active: number;
@@ -23,12 +26,14 @@ export type RedirectRule = {
 
 export type RedirectMatch = {
   destination: string;
+  mode: RedirectMode;
   statusCode: 301 | 302;
 };
 
 export type RedirectInput = {
   source: string;
   destination: string;
+  mode: RedirectMode;
   statusCode: number;
   note: string | null;
   active: boolean;
@@ -56,6 +61,7 @@ type Row = {
   id: number;
   source: string;
   destination: string;
+  mode: string | null;
   status_code: number;
 };
 
@@ -157,7 +163,9 @@ export function validateRedirectInput(
   );
   if (destinationError) return destinationError;
 
-  if (input.statusCode !== 301 && input.statusCode !== 302) {
+  const isRewrite = input.mode === "rewrite";
+
+  if (!isRewrite && input.statusCode !== 301 && input.statusCode !== 302) {
     return "Geçersiz yönlendirme türü seçildi.";
   }
   if (input.note && input.note.length > 200) {
@@ -166,13 +174,19 @@ export function validateRedirectInput(
 
   const destination = input.destination.trim();
 
+  if (isRewrite && isExternalDestination(destination)) {
+    return "Rewrite hedefi yalnızca site içi bir adres olabilir (/ ile başlayan). Harici adrese rewrite yapılamaz.";
+  }
+
   if (parsed.kind === "exact" && !isExternalDestination(destination)) {
     const target = destinationPath(destination);
     if (target === parsed.path) {
       return "Kaynak ve hedef adres aynı olamaz.";
     }
     if (pathHasLiveContent(siteId, parsed.path)) {
-      return "Bu adres sitede mevcut bir sayfaya ait. Yönlendirme eklemek o sayfayı erişilemez yapar.";
+      return isRewrite
+        ? "Bu adres sitede mevcut bir sayfaya ait. Rewrite eklemek o sayfanın yerini alır; önce mevcut sayfayı kaldırın."
+        : "Bu adres sitede mevcut bir sayfaya ait. Yönlendirme eklemek o sayfayı erişilemez yapar.";
     }
   }
 
@@ -192,6 +206,10 @@ type PatternRow = {
   staticCount: number;
 };
 
+function modeOfRow(row: Row): RedirectMode {
+  return row.mode === "rewrite" ? "rewrite" : "redirect";
+}
+
 function resolveDestination(
   row: Row,
   params: Record<string, string>
@@ -201,6 +219,7 @@ function resolveDestination(
 
   return {
     destination,
+    mode: modeOfRow(row),
     statusCode: row.status_code === 302 ? 302 : 301,
   };
 }
@@ -215,7 +234,7 @@ export function findRedirect(
 
     const rows = db
       .prepare(
-        "SELECT id, source, destination, status_code FROM redirects WHERE site_id = ? AND active = 1"
+        "SELECT id, source, destination, mode, status_code FROM redirects WHERE site_id = ? AND active = 1"
       )
       .all(siteId) as Row[];
 
@@ -240,6 +259,7 @@ export function findRedirect(
         }
         return {
           destination,
+          mode: modeOfRow(row),
           statusCode: row.status_code === 302 ? 302 : 301,
         };
       }

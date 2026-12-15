@@ -101,6 +101,23 @@ export default async function AdminRedirectsPage(
               bölümleri yakalar ve yalnızca desenin sonunda kullanılabilir.
             </p>
           </div>
+          <div>
+            <p className="font-semibold text-zinc-800">
+              Rewrite (adres değişmez)
+            </p>
+            <p className="font-mono text-xs text-zinc-700">
+              /promosyon-urunler
+              <ArrowRight className="mx-1 inline h-3.5 w-3.5" />
+              /urunler
+            </p>
+            <p>
+              Yöntem olarak &quot;Rewrite&quot; seçilirse hedef sayfanın
+              içeriği adres çubuğu değişmeden kaynak adreste gösterilir.
+              Google Ads reklamlarında final URL ile açılan URL&apos;in aynı
+              kalması ve yönlendirme zinciri oluşmaması için yönlendirme
+              yerine bunu kullanın.
+            </p>
+          </div>
           <p className="text-xs text-zinc-500">
             Sorgu parametreleri (örn. <code>?sayfa=2</code>) hedefe otomatik
             eklenir. Kaynak adresler büyük/küçük harfe duyarlıdır; eski
@@ -134,8 +151,18 @@ export default async function AdminRedirectsPage(
                     >
                       {isPattern ? "Desen" : "Tek URL"}
                     </span>
-                    <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600">
-                      {rule.status_code === 302 ? "302 Geçici" : "301 Kalıcı"}
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        rule.mode === "rewrite"
+                          ? "bg-violet-50 text-violet-700"
+                          : "bg-zinc-100 text-zinc-600"
+                      }`}
+                    >
+                      {rule.mode === "rewrite"
+                        ? "Rewrite"
+                        : rule.status_code === 302
+                          ? "302 Geçici"
+                          : "301 Kalıcı"}
                     </span>
                     {!isActive ? (
                       <span className="rounded-full bg-zinc-200 px-2.5 py-1 text-xs font-semibold text-zinc-600">

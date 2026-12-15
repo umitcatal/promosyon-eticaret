@@ -21,6 +21,8 @@ export async function saveRedirectAction(
 
   const source = normalizePath(String(formData.get("source") ?? ""));
   const destination = String(formData.get("destination") ?? "").trim();
+  const rawMode = String(formData.get("mode") ?? "redirect");
+  const mode = rawMode === "rewrite" ? "rewrite" : "redirect";
   const statusCode = Number(formData.get("statusCode") ?? 301);
   const note = String(formData.get("note") ?? "").trim();
   const active = formData.get("active") === "on" ? 1 : 0;
@@ -30,6 +32,7 @@ export async function saveRedirectAction(
     {
       source,
       destination,
+      mode,
       statusCode,
       note: note === "" ? null : note,
       active: active === 1,
@@ -46,12 +49,13 @@ export async function saveRedirectAction(
 
     db.prepare(
       `UPDATE redirects
-       SET source = ?, destination = ?, status_code = ?, note = ?, active = ?,
-           updated_at = datetime('now')
+       SET source = ?, destination = ?, mode = ?, status_code = ?, note = ?,
+           active = ?, updated_at = datetime('now')
        WHERE id = ? AND site_id = ?`
     ).run(
       source,
       destination,
+      mode,
       statusCode,
       note === "" ? null : note,
       active,
@@ -63,12 +67,13 @@ export async function saveRedirectAction(
   }
 
   db.prepare(
-    `INSERT INTO redirects (site_id, source, destination, status_code, note, active)
-     VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT INTO redirects (site_id, source, destination, mode, status_code, note, active)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
     siteId,
     source,
     destination,
+    mode,
     statusCode,
     note === "" ? null : note,
     active

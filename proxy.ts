@@ -93,12 +93,34 @@ export function proxy(request: NextRequest) {
   const siteId = parseSiteId(resolvedSiteId) ?? getDefaultSiteId();
 
   if (!prefixMatch && isRedirectSafePath(pathname)) {
-    const redirect = findRedirect(siteId, pathname);
-    if (redirect) {
-      return NextResponse.redirect(
-        buildRedirectUrl(request, redirect.destination),
-        redirect.statusCode
-      );
+    const rule = findRedirect(siteId, pathname);
+    if (rule) {
+      const target = buildRedirectUrl(request, rule.destination);
+
+      // Rewrite kuralında adres çubuğu değişmez: hedef içerik kaynak adreste
+      // servis edilir. Böylece Google Ads final URL'i açılan URL ile aynı kalır
+      // ve yönlendirme zinciri oluşmaz. Hedef, site önekli iç rewrite ile
+      // render edilir; döngüyü site rewrite'ıyla aynı x-site-rewrite işareti
+      // engeller.
+      if (rule.mode === "rewrite") {
+        if (/^https?:\/\//i.test(rule.destination)) {
+          // Eski/bozuk kayıtlarda harici hedefe düşüne karşı fallback.
+          return NextResponse.redirect(target, rule.statusCode);
+        }
+
+        const destPath = target.pathname;
+        const rewriteTarget = new URL(
+          `/${siteId}${destPath === "/" ? "" : destPath}${target.search}`,
+          request.url
+        );
+        rewriteTarget.protocol = "http:";
+
+        const headers = new Headers(request.headers);
+        headers.set("x-site-rewrite", "1");
+        return NextResponse.rewrite(rewriteTarget, { request: { headers } });
+      }
+
+      return NextResponse.redirect(target, rule.statusCode);
     }
   }
 

@@ -206,8 +206,14 @@ site bazlıdır ve kaydedildiği anda `proxy.ts` üzerinden uygulanır.
 - **Tek URL**: `/kategoriDetay/12/kalem` → `/kategori/kalem`
 - **Desen**: `/kategoriDetay/:id/:slug` → `/kategori/:slug` (eşleşen değişken
   değerleri hedefe aktarılır; `:ad*` joker olarak kalan yolları yakalar)
-- Hedef, site içi bir yol (`/kategori/...`) veya tam adres (`https://...`)
-  olabilir; gelen sorgu parametreleri hedefe eklenir.
+- **Uygulama yöntemi — Yönlendir**: ziyaretçi 301/302 ile hedefe taşınır,
+  adres çubuğu değişir.
+- **Uygulama yöntemi — Rewrite**: hedef sayfanın içeriği adres çubuğu
+  değişmeden kaynak adreste gösterilir (`/promosyon-urunler` → `/urunler`
+  gibi). Google Ads'de final URL ile açılan URL'in aynı kalması için
+  yönlendirme yerine rewrite kullanın; hedef yalnızca site içi yol olabilir.
+- Yönlendirme hedefi site içi bir yol (`/kategori/...`) veya tam adres
+  (`https://...`) olabilir; gelen sorgu parametreleri hedefe eklenir.
 - 301 (kalıcı) veya 302 (geçici) seçilebilir; kurallar silinmeden pasife
   alınabilir.
 - Kaynak adresler büyük/küçük harfe duyarlıdır. `/admin`, `/hesabim`, `/api`,

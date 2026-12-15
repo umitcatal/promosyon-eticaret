@@ -14,6 +14,7 @@ import type { RedirectRule } from "@/lib/redirects";
 const initialState: AdminActionState = {};
 
 type Mode = "exact" | "pattern";
+type ApplyMethod = "redirect" | "rewrite";
 
 function modeOf(source: string): Mode {
   const parsed = parseSource(source).parsed;
@@ -31,6 +32,9 @@ export function RedirectForm({ rule }: { rule?: RedirectRule }) {
   const [note, setNote] = useState(rule?.note ?? "");
   const [active, setActive] = useState(rule ? rule.active === 1 : true);
   const [mode, setMode] = useState<Mode>(modeOf(rule?.source ?? ""));
+  const [applyMethod, setApplyMethod] = useState<ApplyMethod>(
+    rule?.mode === "rewrite" ? "rewrite" : "redirect"
+  );
 
   const params = useMemo(() => {
     const parsed = parseSource(source).parsed;
@@ -40,6 +44,37 @@ export function RedirectForm({ rule }: { rule?: RedirectRule }) {
   return (
     <form action={action} className="space-y-5">
       {rule ? <input name="id" type="hidden" value={rule.id} /> : null}
+      <input name="mode" type="hidden" value={applyMethod} />
+
+      <div>
+        <span className={labelClass}>Uygulama yöntemi</span>
+        <div className="inline-flex rounded-lg border border-zinc-300 bg-zinc-50 p-1">
+          {(
+            [
+              { value: "redirect", label: "Yönlendir (301/302)" },
+              { value: "rewrite", label: "Rewrite (adres değişmez)" },
+            ] as { value: ApplyMethod; label: string }[]
+          ).map((option) => (
+            <button
+              className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+                applyMethod === option.value
+                  ? "bg-white text-orange-700 shadow-sm"
+                  : "text-zinc-500 hover:text-zinc-800"
+              }`}
+              key={option.value}
+              onClick={() => setApplyMethod(option.value)}
+              type="button"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-xs leading-5 text-zinc-500">
+          {applyMethod === "redirect"
+            ? "Ziyaretçi hedef adrese 301/302 ile taşınır; adres çubuğundaki URL değişir."
+            : "Hedef sayfanın içeriği kaynak adresde, adres çubuğu değişmeden gösterilir. Google Ads için kritiktir: reklamın final URL'i ile açılan URL aynı kalır, yönlendirme zinciri oluşmaz. Örn. /promosyon-urunler → /urunler."}
+        </p>
+      </div>
 
       <div>
         <span className={labelClass}>Kural türü</span>
@@ -142,26 +177,29 @@ export function RedirectForm({ rule }: { rule?: RedirectRule }) {
           value={destination}
         />
         <p className="mt-1 text-xs leading-5 text-zinc-500">
-          Sitedeki yeni bir adres (/kategori/...) veya tam adres
-          (https://...) girilebilir. Sorgu parametreleri korunur.
+          {applyMethod === "redirect"
+            ? "Sitedeki yeni bir adres (/kategori/...) veya tam adres (https://...) girilebilir. Sorgu parametreleri korunur."
+            : "Yalnızca sitedeki bir adres (/urunler gibi) girilebilir; tam adres (https://) desteklenmez. Ziyaretçi bu sayfanın içeriğini kaynak adreste görür."}
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className={labelClass} htmlFor="statusCode">
-            Yönlendirme türü
-          </label>
-          <select
-            className={inputClass}
-            defaultValue={String(rule?.status_code ?? 301)}
-            id="statusCode"
-            name="statusCode"
-          >
-            <option value="301">301 — Kalıcı (SEO için önerilir)</option>
-            <option value="302">302 — Geçici</option>
-          </select>
-        </div>
+        {applyMethod === "redirect" ? (
+          <div>
+            <label className={labelClass} htmlFor="statusCode">
+              Yönlendirme türü
+            </label>
+            <select
+              className={inputClass}
+              defaultValue={String(rule?.status_code ?? 301)}
+              id="statusCode"
+              name="statusCode"
+            >
+              <option value="301">301 — Kalıcı (SEO için önerilir)</option>
+              <option value="302">302 — Geçici</option>
+            </select>
+          </div>
+        ) : null}
 
         <div>
           <label className={labelClass} htmlFor="note">
