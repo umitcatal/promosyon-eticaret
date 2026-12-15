@@ -10,6 +10,7 @@ export async function HeaderPhone() {
       aria-label={`Hemen ara: ${contact.phoneDisplay}`}
       className="group relative hidden shrink-0 items-center gap-2.5 rounded-sm bg-brass-300 px-3.5 py-2 text-ink transition-colors hover:bg-brass-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:flex"
       href={`tel:+${contact.phone}`}
+      id="phone"
     >
       <span
         aria-hidden="true"

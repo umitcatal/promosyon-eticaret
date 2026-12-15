@@ -105,7 +105,7 @@ export function SignupForm({
           </label>
           <input
             className={inputClass}
-            id="phone"
+            id="phone2"
             name="phone"
             type="tel"
             autoComplete="tel"

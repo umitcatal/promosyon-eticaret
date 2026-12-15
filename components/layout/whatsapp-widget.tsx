@@ -235,6 +235,7 @@ export function WhatsAppWidget({
           className="flex items-center gap-2.5 rounded-full bg-[#25d366] px-4 py-3 text-white shadow-[0_14px_36px_-10px_rgba(37,211,102,0.75)] transition hover:bg-[#1fbe5a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#128c7e]"
           onClick={toggleOpen}
           type="button"
+          id="whatsapp"
         >
           {open ? (
             <X aria-hidden="true" className="size-6" />
