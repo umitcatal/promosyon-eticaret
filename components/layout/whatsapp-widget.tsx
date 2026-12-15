@@ -213,6 +213,7 @@ export function WhatsAppWidget({
                   className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white shadow-sm transition hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!draft.trim()}
                   type="submit"
+                  id="whatsapp-send"
                 >
                   <Send aria-hidden="true" className="size-4" />
                 </button>
