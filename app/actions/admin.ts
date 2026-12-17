@@ -913,9 +913,85 @@ export async function updateOrderStatusAction(
   if (!Number.isInteger(orderId) || orderId <= 0) return;
   if (!ORDER_STATUSES.some((option) => option.value === status)) return;
 
+  const carrierRaw = String(formData.get("carrierId") ?? "").trim();
+  let carrierId: number | null = null;
+  if (carrierRaw) {
+    carrierId = Number(carrierRaw);
+    if (!Number.isInteger(carrierId) || carrierId <= 0) return;
+    const carrier = db
+      .prepare(
+        "SELECT id FROM shipping_companies WHERE id = ? AND site_id = ?"
+      )
+      .get(carrierId, siteId);
+    if (!carrier) return;
+  }
+
+  const trackingNo =
+    String(formData.get("trackingNo") ?? "").trim().slice(0, 100) || null;
+
+  let trackingUrl: string | null = null;
+  const trackingUrlRaw = String(formData.get("trackingUrl") ?? "").trim();
+  if (trackingUrlRaw) {
+    try {
+      const parsed = new URL(trackingUrlRaw);
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+        trackingUrl = parsed.toString().slice(0, 500);
+      }
+    } catch {
+      // Geçersiz URL sessizce atılır; diğer alanlar yine de kaydedilir.
+    }
+  }
+
   db.prepare(
-    "UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ? AND site_id = ?"
-  ).run(status, orderId, siteId);
+    `UPDATE orders
+     SET status = ?, carrier_id = ?, tracking_no = ?, tracking_url = ?,
+         updated_at = datetime('now')
+     WHERE id = ? AND site_id = ?`
+  ).run(status, carrierId, trackingNo, trackingUrl, orderId, siteId);
+  refresh();
+}
+
+export type ShippingCompanyActionState = {
+  error?: string;
+  created?: string;
+  nonce?: string;
+};
+
+export async function createShippingCompanyAction(
+  _prevState: ShippingCompanyActionState,
+  formData: FormData
+): Promise<ShippingCompanyActionState> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const nonce = crypto.randomUUID();
+  const name = String(formData.get("name") ?? "").trim().slice(0, 100);
+  if (!name) return { error: "Firma adı boş olamaz.", nonce };
+
+  const duplicate = db
+    .prepare(
+      "SELECT id FROM shipping_companies WHERE site_id = ? AND name = ? COLLATE NOCASE"
+    )
+    .get(siteId, name);
+  if (duplicate) return { error: "Bu firma zaten kayıtlı.", nonce };
+
+  db.prepare(
+    "INSERT INTO shipping_companies (site_id, name) VALUES (?, ?)"
+  ).run(siteId, name);
+  refresh();
+  return { created: name, nonce };
+}
+
+export async function deleteShippingCompanyAction(
+  formData: FormData
+): Promise<void> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const id = Number(formData.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return;
+
+  db.prepare(
+    "DELETE FROM shipping_companies WHERE id = ? AND site_id = ?"
+  ).run(id, siteId);
   refresh();
 }
 

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 6;
+const MIGRATION_VERSION = 7;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -557,6 +557,29 @@ function createDiscountTables(db: Db): void {
   }
 }
 
+function createShippingTables(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS shipping_companies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id INTEGER NOT NULL DEFAULT 1,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(site_id, name)
+    );
+    CREATE INDEX IF NOT EXISTS idx_shipping_companies_site
+    ON shipping_companies(site_id, name);
+  `);
+  if (!hasColumn(db, "orders", "carrier_id")) {
+    db.exec("ALTER TABLE orders ADD COLUMN carrier_id INTEGER");
+  }
+  if (!hasColumn(db, "orders", "tracking_no")) {
+    db.exec("ALTER TABLE orders ADD COLUMN tracking_no TEXT");
+  }
+  if (!hasColumn(db, "orders", "tracking_url")) {
+    db.exec("ALTER TABLE orders ADD COLUMN tracking_url TEXT");
+  }
+}
+
 function createIndexes(db: Db): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_pages_site ON pages(site_id, slug);
@@ -621,6 +644,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 6) {
       createDiscountTables(db);
+    }
+    if (version < 7) {
+      createShippingTables(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

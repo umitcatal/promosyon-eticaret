@@ -26,8 +26,14 @@ export default async function OrdersPage({
     typeof params.olustu === "string" ? Number(params.olustu) : null;
 
   const orders = db
-    .prepare("SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC")
-    .all(user.id) as OrderRow[];
+    .prepare(
+      `SELECT o.*, sc.name AS carrier_name
+       FROM orders o
+       LEFT JOIN shipping_companies sc ON sc.id = o.carrier_id
+       WHERE o.user_id = ?
+       ORDER BY o.id DESC`
+    )
+    .all(user.id) as (OrderRow & { carrier_name: string | null })[];
 
   const itemsByOrder = new Map<number, OrderItemRow[]>();
   if (orders.length > 0) {
@@ -161,6 +167,41 @@ export default async function OrdersPage({
                       <span className="font-semibold">Notunuz:</span>{" "}
                       {order.note}
                     </p>
+                  ) : null}
+
+                  {order.status === "kargoya_verildi" ||
+                  order.tracking_no ||
+                  order.tracking_url ? (
+                    <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">
+                        Kargo Takibi
+                      </p>
+                      <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-violet-900">
+                        {order.carrier_name ? (
+                          <span className="font-semibold">
+                            {order.carrier_name}
+                          </span>
+                        ) : null}
+                        {order.tracking_no ? (
+                          <span>
+                            Takip No:{" "}
+                            <span className="font-mono font-semibold">
+                              {order.tracking_no}
+                            </span>
+                          </span>
+                        ) : null}
+                      </p>
+                      {order.tracking_url ? (
+                        <a
+                          className="mt-2.5 inline-flex rounded-full bg-violet-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-700"
+                          href={order.tracking_url}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                        >
+                          Kargoyu Takip Et →
+                        </a>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               </details>

@@ -6,6 +6,11 @@ export const ORDER_STATUSES = [
     color: "bg-blue-100 text-blue-800",
   },
   {
+    value: "kargoya_verildi",
+    label: "Kargoya Verildi",
+    color: "bg-violet-100 text-violet-800",
+  },
+  {
     value: "tamamlandi",
     label: "Tamamlandı",
     color: "bg-green-100 text-green-800",
@@ -34,8 +39,17 @@ export type OrderRow = {
   status: string;
   note: string | null;
   total: number | null;
+  carrier_id: number | null;
+  tracking_no: string | null;
+  tracking_url: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type ShippingCompanyRow = {
+  id: number;
+  site_id: number;
+  name: string;
 };
 
 export type OrderItemRow = {

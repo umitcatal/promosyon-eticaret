@@ -1,4 +1,5 @@
 import { updateOrderStatusAction } from "@/app/actions/admin";
+import { ShippingCompaniesDialog } from "@/components/admin/shipping-companies-dialog";
 import { db } from "@/lib/db";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { getAdminSiteId } from "@/lib/site-request";
@@ -8,6 +9,7 @@ import {
   statusLabel,
   type OrderItemRow,
   type OrderRow,
+  type ShippingCompanyRow,
 } from "@/lib/orders";
 
 export const instant = false;
@@ -24,6 +26,7 @@ type OrderWithUser = OrderRow & {
 };
 
 export default async function AdminOrdersPage() {
+  const siteId = await getAdminSiteId();
   const orders = db
     .prepare(
       `SELECT o.*, u.first_name, u.last_name, u.email, u.phone
@@ -33,7 +36,13 @@ export default async function AdminOrdersPage() {
        ORDER BY o.id DESC
        LIMIT 200`
     )
-    .all(await getAdminSiteId()) as OrderWithUser[];
+    .all(siteId) as OrderWithUser[];
+
+  const companies = db
+    .prepare(
+      "SELECT id, site_id, name FROM shipping_companies WHERE site_id = ? ORDER BY name"
+    )
+    .all(siteId) as ShippingCompanyRow[];
 
   const itemsByOrder = new Map<number, OrderItemRow[]>();
   if (orders.length > 0) {
@@ -52,15 +61,19 @@ export default async function AdminOrdersPage() {
   }
 
   const newCount = orders.filter((order) => order.status === "yeni").length;
+  const carrierNameById = new Map(companies.map((c) => [c.id, c.name]));
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold text-zinc-900">Siparişler</h2>
-        <p className="text-sm text-zinc-500">
-          {orders.length} sipariş
-          {newCount > 0 ? ` • ${newCount} yeni` : ""}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-zinc-900">Siparişler</h2>
+          <p className="text-sm text-zinc-500">
+            {orders.length} sipariş
+            {newCount > 0 ? ` • ${newCount} yeni` : ""}
+          </p>
+        </div>
+        <ShippingCompaniesDialog companies={companies} />
       </div>
 
       {orders.length === 0 ? (
@@ -87,6 +100,9 @@ export default async function AdminOrdersPage() {
                     </p>
                     <p className="text-xs text-zinc-400">
                       {formatDateTime(order.created_at)} • {items.length} kalem
+                      {order.tracking_no
+                        ? ` • ${carrierNameById.get(order.carrier_id ?? -1) ?? "Kargo"}: ${order.tracking_no}`
+                        : ""}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -161,25 +177,86 @@ export default async function AdminOrdersPage() {
                   <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
                     <form
                       action={updateOrderStatusAction}
-                      className="flex items-center gap-2"
+                      className="flex w-full flex-wrap items-end gap-3"
                     >
                       <input name="orderId" type="hidden" value={order.id} />
-                      <select
-                        className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
-                        defaultValue={order.status}
-                        name="status"
-                      >
-                        {ORDER_STATUSES.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                      <div>
+                        <label
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                          htmlFor={`order-status-${order.id}`}
+                        >
+                          Durum
+                        </label>
+                        <select
+                          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+                          defaultValue={order.status}
+                          id={`order-status-${order.id}`}
+                          name="status"
+                        >
+                          {ORDER_STATUSES.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                          htmlFor={`order-carrier-${order.id}`}
+                        >
+                          Kargo Firması
+                        </label>
+                        <select
+                          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+                          defaultValue={order.carrier_id ?? ""}
+                          id={`order-carrier-${order.id}`}
+                          name="carrierId"
+                        >
+                          <option value="">— Seçilmedi —</option>
+                          {companies.map((company) => (
+                            <option key={company.id} value={company.id}>
+                              {company.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                          htmlFor={`order-tracking-${order.id}`}
+                        >
+                          Takip No
+                        </label>
+                        <input
+                          className="w-40 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+                          defaultValue={order.tracking_no ?? ""}
+                          id={`order-tracking-${order.id}`}
+                          name="trackingNo"
+                          placeholder="Örn. 4521098765432"
+                        />
+                      </div>
+                      <div className="min-w-52 flex-1">
+                        <label
+                          className="mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+                          htmlFor={`order-tracking-url-${order.id}`}
+                        >
+                          Takip URL&apos;si
+                        </label>
+                        <input
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm"
+                          defaultValue={order.tracking_url ?? ""}
+                          id={`order-tracking-url-${order.id}`}
+                          name="trackingUrl"
+                          placeholder="https://kargofirma.com/takip/..."
+                          type="url"
+                        />
+                      </div>
                       <button
                         className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-700"
                         type="submit"
                       >
-                        Durumu Güncelle
+                        Güncelle
                       </button>
                     </form>
                   </div>
