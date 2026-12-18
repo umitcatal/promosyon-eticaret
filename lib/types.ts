@@ -40,7 +40,9 @@ export type VariantRow = {
   net_price: number | null;
   discount: number | null;
   base_price: number | null;
+  source_price: number | null;
   discount_rule_id: number | null;
+  profit_rule_id: number | null;
   stock: number | null;
   price_updated_at: string | null;
   price_source: string | null;

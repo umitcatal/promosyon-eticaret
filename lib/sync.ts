@@ -2,6 +2,7 @@ import { backfillCategoryImages } from "./category-images";
 import { db, setSetting } from "./db";
 import {
   reapplyDiscountsAfterSync,
+  recomputeDiscountsForProductIds,
   type PriceSyncEntry,
 } from "./discounts";
 import { MANUAL_ID_BASE } from "./manual-products";
@@ -147,6 +148,9 @@ export async function syncCatalog(): Promise<SyncResult> {
   const findProductCode = db.prepare(
     "SELECT id, source FROM products WHERE code = ?"
   );
+  const readProductCategory = db.prepare(
+    "SELECT category_id FROM products WHERE id = ?"
+  );
   const setProductCode = db.prepare(
     "UPDATE products SET code = ? WHERE id = ?"
   );
@@ -199,6 +203,7 @@ export async function syncCatalog(): Promise<SyncResult> {
     const categoryCache = new Map<string, number>();
     const usedCategoryIds = new Set<number>();
     const priceChangedVariants: PriceSyncEntry[] = [];
+    const categoryChangedProductIds: number[] = [];
     let priceUpdated = 0;
     let codeTransfers = 0;
 
@@ -269,6 +274,16 @@ export async function syncCatalog(): Promise<SyncResult> {
           setProductCode.run(freedCode, codeOwner.id);
           codeTransfers += 1;
         }
+      }
+
+      const existingCategory = readProductCategory.get(productId) as
+        | { category_id: number | null }
+        | undefined;
+      if (
+        existingCategory &&
+        existingCategory.category_id !== categoryId
+      ) {
+        categoryChangedProductIds.push(productId);
       }
 
       upsertProduct.run({
@@ -342,12 +357,16 @@ export async function syncCatalog(): Promise<SyncResult> {
       priceUpdated,
       codeTransfers,
       priceChangedVariants,
+      categoryChangedProductIds,
     };
   });
 
   const result = run(prepared);
   if (result.priceChangedVariants.length > 0) {
     reapplyDiscountsAfterSync(result.priceChangedVariants);
+  }
+  if (result.categoryChangedProductIds.length > 0) {
+    recomputeDiscountsForProductIds(result.categoryChangedProductIds);
   }
   const categoryImages = backfillCategoryImages();
   const fullResult: SyncResult = {

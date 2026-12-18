@@ -12,6 +12,8 @@ import {
   applyDiscountAfterManualWrite,
   recomputeDiscountsForProductIds,
   collectCategorySubtreeIds,
+  resolveManualEntryPrice,
+  type ManualPriceSnapshot,
   type ManualWriteEntry,
 } from "@/lib/discounts";
 import { CATALOG_SETTING_KEY, isCatalogExternalUrl, type CatalogSettings } from "@/lib/catalog";
@@ -255,15 +257,16 @@ export async function updateProductAction(
          WHERE id = ?`
       );
       const readVariantPrice = db.prepare(
-        "SELECT price FROM variants WHERE id = ?"
+        "SELECT price, source_price, base_price FROM variants WHERE id = ?"
       );
       const priceEntries: ManualWriteEntry[] = [];
       for (const variant of variants) {
-        const price = parsePrice(formData.get(`price_${variant.id}`));
+        const submittedPrice = parsePrice(formData.get(`price_${variant.id}`));
         const hidden = formData.get(`hidden_${variant.id}`) === "on" ? 1 : 0;
         const before = readVariantPrice.get(variant.id) as
-          | { price: number | null }
+          | ManualPriceSnapshot
           | undefined;
+        const price = resolveManualEntryPrice(submittedPrice, before);
         updateVariant.run(
           price,
           price === null ? null : "manual",
@@ -443,7 +446,7 @@ async function updateManualProduct({
 
       const kept = new Set<number>();
       const readVariantPrice = db.prepare(
-        "SELECT price FROM variants WHERE id = ?"
+        "SELECT price, source_price, base_price FROM variants WHERE id = ?"
       );
       const priceEntries: ManualWriteEntry[] = [];
       for (const variant of variants) {
@@ -451,22 +454,23 @@ async function updateManualProduct({
         if (variant.id !== undefined && existingIds.has(variant.id)) {
           kept.add(variant.id);
           const before = readVariantPrice.get(variant.id) as
-            | { price: number | null }
+            | ManualPriceSnapshot
             | undefined;
+          const price = resolveManualEntryPrice(variant.price, before);
           updateVariant.run(
             variant.name,
             JSON.stringify(variant.images),
-            variant.price,
+            price,
             variant.stock,
             variant.isHidden ? 1 : 0,
-            priceSource,
-            variant.price,
+            price === null ? null : priceSource,
+            price,
             variant.id,
             productId
           );
           priceEntries.push({
             variantId: variant.id,
-            price: variant.price,
+            price,
             oldPrice: before?.price ?? null,
           });
         } else {

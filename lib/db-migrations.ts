@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 8;
+const MIGRATION_VERSION = 9;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -567,6 +567,37 @@ function createDiscountExclusionTable(db: Db): void {
   `);
 }
 
+function createProfitTables(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS profit_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category_id INTEGER REFERENCES categories(id) ON DELETE RESTRICT,
+      percent REAL NOT NULL CHECK (percent > 0),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_profit_rules_category
+    ON profit_rules(category_id);
+
+    CREATE TABLE IF NOT EXISTS profit_rule_exclusions (
+      rule_id INTEGER NOT NULL REFERENCES profit_rules(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      PRIMARY KEY (rule_id, category_id)
+    );
+  `);
+  if (!hasColumn(db, "variants", "source_price")) {
+    db.exec("ALTER TABLE variants ADD COLUMN source_price REAL");
+  }
+  if (!hasColumn(db, "variants", "profit_rule_id")) {
+    db.exec("ALTER TABLE variants ADD COLUMN profit_rule_id INTEGER");
+  }
+  db.exec(`
+    UPDATE variants SET source_price = base_price
+    WHERE source_price IS NULL AND base_price IS NOT NULL
+  `);
+}
+
 function createShippingTables(db: Db): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS shipping_companies (
@@ -660,6 +691,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 8) {
       createDiscountExclusionTable(db);
+    }
+    if (version < 9) {
+      createProfitTables(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

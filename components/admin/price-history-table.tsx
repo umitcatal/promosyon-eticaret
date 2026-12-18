@@ -5,6 +5,9 @@ const ACTION_LABELS: Record<string, string> = {
   discount_apply: "İndirim uygulandı",
   discount_update: "İndirim güncellendi",
   discount_remove: "İndirim kaldırıldı",
+  profit_apply: "Kâr eklendi",
+  profit_update: "Kâr güncellendi",
+  profit_remove: "Kâr kaldırıldı",
   xml_sync: "XML senkron",
   manual_edit: "Manuel düzenleme",
 };
