@@ -6,7 +6,7 @@ import {
   saveDiscountRuleAction,
   type DiscountActionState,
 } from "@/app/actions/discounts";
-import { CategorySelect } from "@/components/admin/category-select";
+import { CategoryMultiSelect, CategorySelect } from "@/components/admin/category-select";
 import {
   errorTextClass,
   inputClass,
@@ -93,10 +93,19 @@ function RuleForm({
           ) : null}
         </div>
       </div>
+      <CategoryMultiSelect
+        categories={categories}
+        defaultValue={editingRule?.excluded_category_ids ?? []}
+        id="discount-excluded"
+        label="Hariç Tutulacak Kategoriler"
+        name="excludedCategoryIds"
+        placeholder="Hariç tutulacak kategori ara (boş = kapsamın tamamına uygulanır)"
+      />
       <p className="text-xs text-zinc-500">
         Kapsam seçilmezse indirim tüm ürünlere uygulanır. Kategori seçilirse
         indirim o kategori ve alt kategorilerindeki ürünleri kapsar; kategori
-        kuralı, genel kuraldan önceliklidir.
+        kuralı, genel kuraldan önceliklidir. Hariç tutulan bir kategori ve onun
+        alt kategorilerindeki ürünlere bu kuralın indirimi uygulanmaz.
       </p>
       {state.error ? (
         <p className={errorTextClass}>{state.error}</p>
@@ -188,6 +197,14 @@ export function DiscountRulesManager({
                 <p className="text-xs text-zinc-500">
                   Güncellenme: {rule.updated_at}
                 </p>
+                {rule.excluded_category_ids.length > 0 ? (
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    Hariç:{" "}
+                    {rule.excluded_category_ids
+                      .map((id) => categoryName.get(id) ?? `Kategori #${id}`)
+                      .join(", ")}
+                  </p>
+                ) : null}
               </div>
               <span className="rounded-sm bg-orange-50 px-2 py-1 font-mono text-sm font-semibold text-orange-700">
                 %{rule.percent}

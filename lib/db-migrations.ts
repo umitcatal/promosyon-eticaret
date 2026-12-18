@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 7;
+const MIGRATION_VERSION = 8;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -557,6 +557,16 @@ function createDiscountTables(db: Db): void {
   }
 }
 
+function createDiscountExclusionTable(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS discount_rule_exclusions (
+      rule_id INTEGER NOT NULL REFERENCES discount_rules(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+      PRIMARY KEY (rule_id, category_id)
+    );
+  `);
+}
+
 function createShippingTables(db: Db): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS shipping_companies (
@@ -647,6 +657,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 7) {
       createShippingTables(db);
+    }
+    if (version < 8) {
+      createDiscountExclusionTable(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

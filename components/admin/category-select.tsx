@@ -107,7 +107,7 @@ const selectClassNames: ClassNamesConfig<CategoryChoice, false> = {
   noOptionsMessage: () => "px-3 py-6 text-center text-sm text-ink-muted",
 };
 
-function ChoiceOption(props: OptionProps<CategoryChoice, false>) {
+function ChoiceOption(props: OptionProps<CategoryChoice, boolean>) {
   const { data, isSelected } = props;
   return (
     <components.Option {...props}>
@@ -152,7 +152,7 @@ function ChoiceValue(props: SingleValueProps<CategoryChoice, false>) {
 }
 
 function ChoiceDropdownIndicator(
-  props: DropdownIndicatorProps<CategoryChoice, false>
+  props: DropdownIndicatorProps<CategoryChoice, boolean>
 ) {
   return (
     <components.DropdownIndicator {...props}>
@@ -161,7 +161,7 @@ function ChoiceDropdownIndicator(
   );
 }
 
-function ChoiceClearIndicator(props: ClearIndicatorProps<CategoryChoice, false>) {
+function ChoiceClearIndicator(props: ClearIndicatorProps<CategoryChoice, boolean>) {
   return (
     <components.ClearIndicator {...props}>
       <X size={14} />
@@ -237,6 +237,129 @@ export function CategorySelect({
         placeholder={`${emptyLabel} — aramak için yazın`}
         styles={{ menuPortal: (base) => ({ ...base, zIndex: 60 }) }}
         unstyled
+      />
+    </div>
+  );
+}
+
+const multiSelectClassNames: ClassNamesConfig<CategoryChoice, true> = {
+  container: () => "relative w-full text-sm",
+  control: (state) =>
+    [
+      "flex w-full flex-wrap items-center rounded-sm border bg-paper px-3 py-2 text-ink transition",
+      state.isFocused || state.menuIsOpen
+        ? "border-brand-500 ring-2 ring-brand-500/20"
+        : "border-line-strong hover:border-ink/30",
+    ].join(" "),
+  valueContainer: () =>
+    "flex flex-1 flex-wrap items-center gap-1 overflow-hidden p-0",
+  multiValue: () =>
+    "flex items-center rounded-sm bg-brand-50 text-brand-800",
+  multiValueLabel: () => "py-0.5 pl-2 text-sm font-medium",
+  multiValueRemove: () =>
+    "cursor-pointer rounded-sm px-1 py-0.5 text-brand-700 transition hover:bg-brand-100",
+  input: () => "m-0 border-0 bg-transparent p-0 text-sm text-ink outline-none",
+  placeholder: () => "truncate text-ink-muted/60",
+  indicatorsContainer: () => "flex shrink-0 items-center gap-0.5 pl-2",
+  clearIndicator: () =>
+    "cursor-pointer rounded-sm p-0.5 text-ink-muted transition hover:bg-surface hover:text-ink",
+  dropdownIndicator: () => "cursor-pointer p-0.5 text-ink-muted",
+  indicatorSeparator: () => "hidden",
+  menu: () =>
+    "overflow-hidden rounded-sm border border-line bg-sheet shadow-[0_12px_32px_-12px_rgba(20,19,15,0.35)]",
+  menuList: () => "search-scroll max-h-72 overflow-y-auto py-1",
+  option: (state) =>
+    [
+      "cursor-pointer px-3 py-2 text-sm transition-colors",
+      state.isSelected
+        ? "bg-brand-600 text-white"
+        : state.isFocused
+          ? "bg-brand-50 text-brand-800"
+          : "text-ink",
+    ].join(" "),
+  noOptionsMessage: () => "px-3 py-6 text-center text-sm text-ink-muted",
+};
+
+export function CategoryMultiSelect({
+  categories,
+  defaultValue = [],
+  id = "category-multi",
+  label,
+  name = "categoryIds",
+  placeholder = "Aramak için yazın",
+}: {
+  categories: CategoryOption[];
+  defaultValue?: number[];
+  id?: string;
+  label?: string;
+  name?: string;
+  placeholder?: string;
+}) {
+  const choices = useMemo(
+    () =>
+      buildChoices(categories, "Tüm Ürünler").filter(
+        (choice) => choice.value !== ""
+      ),
+    [categories]
+  );
+  const [selected, setSelected] = useState<CategoryChoice[]>(() =>
+    defaultValue
+      .map((value) =>
+        choices.find((choice) => choice.value === String(value))
+      )
+      .filter((choice): choice is CategoryChoice => choice !== undefined)
+  );
+  const [menuIsOpen, setMenuIsOpen] = useState(false);
+  const [portalTarget] = useState<HTMLElement | null>(() =>
+    typeof document === "undefined" ? null : document.body
+  );
+
+  return (
+    <div>
+      {label ? (
+        <label className={labelClass} htmlFor={id}>
+          {label}
+        </label>
+      ) : null}
+      <input
+        name={name}
+        type="hidden"
+        value={selected.map((choice) => choice.value).join(",")}
+      />
+      <Select<CategoryChoice, true>
+        classNames={multiSelectClassNames}
+        components={{
+          Option: ChoiceOption,
+          DropdownIndicator: ChoiceDropdownIndicator,
+          ClearIndicator: ChoiceClearIndicator,
+        }}
+        filterOption={filterChoice}
+        inputId={id}
+        instanceId={id}
+        isClearable
+        isMulti
+        isSearchable
+        menuIsOpen={menuIsOpen}
+        onMenuOpen={() => setMenuIsOpen(true)}
+        onMenuClose={() => setMenuIsOpen(false)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && menuIsOpen) {
+            event.stopPropagation();
+            // Next.js delegates React events to the same document as the modal listener.
+            event.nativeEvent.stopImmediatePropagation();
+          }
+        }}
+        menuPlacement="auto"
+        menuPosition="fixed"
+        menuPortalTarget={portalTarget}
+        menuShouldScrollIntoView={false}
+        noOptionsMessage={() => "Eşleşen kategori bulunamadı"}
+        onChange={(next) => setSelected(next as CategoryChoice[])}
+        options={choices}
+        placeholder={placeholder}
+        styles={{ menuPortal: (base) => ({ ...base, zIndex: 60 }) }}
+        unstyled
+        value={selected}
       />
     </div>
   );

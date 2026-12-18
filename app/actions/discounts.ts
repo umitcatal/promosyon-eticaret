@@ -22,6 +22,7 @@ function parseRuleInput(formData: FormData): {
   categoryId: number | null;
   percent: number;
   isActive: boolean;
+  excludedCategoryIds: number[];
 } | { error: string } {
   const ruleIdRaw = String(formData.get("ruleId") ?? "").trim();
   const ruleId = ruleIdRaw === "" ? null : Number(ruleIdRaw);
@@ -57,11 +58,37 @@ function parseRuleInput(formData: FormData): {
     return { error: "İndirim oranı %1 ile %99 arasında olmalıdır." };
   }
 
+  const excludedCategoryIds: number[] = [];
+  const excludedRaw = String(formData.get("excludedCategoryIds") ?? "").trim();
+  if (excludedRaw !== "") {
+    for (const part of excludedRaw.split(",")) {
+      const value = Number(part.trim());
+      if (!Number.isInteger(value) || value <= 0) {
+        return { error: "Geçersiz hariç tutulan kategori." };
+      }
+      if (value !== categoryId && !excludedCategoryIds.includes(value)) {
+        excludedCategoryIds.push(value);
+      }
+    }
+    if (excludedCategoryIds.length > 0) {
+      const placeholders = excludedCategoryIds.map(() => "?").join(", ");
+      const found = db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM categories WHERE id IN (${placeholders})`
+        )
+        .get(...excludedCategoryIds) as { count: number };
+      if (found.count !== excludedCategoryIds.length) {
+        return { error: "Hariç tutulan kategori bulunamadı." };
+      }
+    }
+  }
+
   return {
     ruleId,
     categoryId,
     percent,
     isActive: formData.get("isActive") === "on",
+    excludedCategoryIds,
   };
 }
 
@@ -98,6 +125,7 @@ export async function saveDiscountRuleAction(
       categoryId: input.categoryId,
       percent: input.percent,
       isActive: input.isActive,
+      excludedCategoryIds: input.excludedCategoryIds,
     });
 
     updateTag("catalog");

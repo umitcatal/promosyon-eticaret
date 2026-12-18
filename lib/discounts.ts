@@ -7,6 +7,7 @@ export type DiscountRule = {
   is_active: number;
   created_at: string;
   updated_at: string;
+  excluded_category_ids: number[];
 };
 
 export type PriceHistoryAction =
@@ -52,10 +53,35 @@ export function discountedPrice(base: number, percent: number): number {
   return roundPrice(base * (1 - percent / 100));
 }
 
+function loadExclusionsByRule(): Map<number, number[]> {
+  const rows = db
+    .prepare(
+      "SELECT rule_id, category_id FROM discount_rule_exclusions ORDER BY rule_id, category_id"
+    )
+    .all() as { rule_id: number; category_id: number }[];
+  const map = new Map<number, number[]>();
+  for (const row of rows) {
+    const list = map.get(row.rule_id) ?? [];
+    list.push(row.category_id);
+    map.set(row.rule_id, list);
+  }
+  return map;
+}
+
+function attachExclusions(rules: DiscountRule[]): DiscountRule[] {
+  const exclusions = loadExclusionsByRule();
+  return rules.map((rule) => ({
+    ...rule,
+    excluded_category_ids: exclusions.get(rule.id) ?? [],
+  }));
+}
+
 export function getActiveDiscountRules(): DiscountRule[] {
-  return db
-    .prepare("SELECT * FROM discount_rules WHERE is_active = 1")
-    .all() as DiscountRule[];
+  return attachExclusions(
+    db
+      .prepare("SELECT * FROM discount_rules WHERE is_active = 1")
+      .all() as DiscountRule[]
+  );
 }
 
 function loadCategoryParents(): Map<number, number | null> {
@@ -63,6 +89,12 @@ function loadCategoryParents(): Map<number, number | null> {
     .prepare("SELECT id, parent_id FROM categories")
     .all() as { id: number; parent_id: number | null }[];
   return new Map(rows.map((row) => [row.id, row.parent_id]));
+}
+
+function ruleExcludesChain(rule: DiscountRule, chain: number[]): boolean {
+  const excluded = rule.excluded_category_ids;
+  if (!excluded || excluded.length === 0) return false;
+  return excluded.some((id) => chain.includes(id));
 }
 
 export function getEffectiveRuleForCategory(
@@ -81,16 +113,24 @@ export function getEffectiveRuleForCategory(
   }
 
   const parentMap = parents ?? loadCategoryParents();
+  const chain: number[] = [];
   let current: number | null = categoryId;
   let depth = 0;
   while (current !== null && depth < 20) {
-    const rule = byCategory.get(current);
-    if (rule) return rule;
+    chain.push(current);
     current = parentMap.get(current) ?? null;
     depth += 1;
   }
 
-  return globalRule ?? null;
+  for (const node of chain) {
+    const rule = byCategory.get(node);
+    if (rule && !ruleExcludesChain(rule, chain)) return rule;
+  }
+
+  if (globalRule && !ruleExcludesChain(globalRule, chain)) {
+    return globalRule;
+  }
+  return null;
 }
 
 export function getEffectiveRuleForProduct(
@@ -317,13 +357,24 @@ function restoreRuleVariants(
   return restoredIds;
 }
 
+function sameIds(a: number[], b: number[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortedA = [...a].sort((x, y) => x - y);
+  const sortedB = [...b].sort((x, y) => x - y);
+  return sortedA.every((value, index) => value === sortedB[index]);
+}
+
 export function saveDiscountRule(input: {
   ruleId: number | null;
   categoryId: number | null;
   percent: number;
   isActive: boolean;
+  excludedCategoryIds: number[];
 }): { ruleId: number; changed: number; restored: number } {
   const percent = roundPrice(input.percent);
+  const excludedIds = [...new Set(input.excludedCategoryIds)].sort(
+    (a, b) => a - b
+  );
 
   const run = db.transaction(() => {
     const existing = input.ruleId
@@ -333,10 +384,18 @@ export function saveDiscountRule(input: {
       : undefined;
 
     if (existing) {
+      const existingExcluded = (
+        db
+          .prepare(
+            "SELECT category_id FROM discount_rule_exclusions WHERE rule_id = ?"
+          )
+          .all(existing.id) as { category_id: number }[]
+      ).map((row) => row.category_id);
       const unchanged =
         existing.percent === percent &&
         existing.category_id === input.categoryId &&
-        existing.is_active === (input.isActive ? 1 : 0);
+        existing.is_active === (input.isActive ? 1 : 0) &&
+        sameIds(existingExcluded, excludedIds);
       if (unchanged) {
         return { ruleId: existing.id, changed: 0, restored: 0 };
       }
@@ -370,6 +429,16 @@ export function saveDiscountRule(input: {
          SET category_id = ?, percent = ?, is_active = ?, updated_at = datetime('now')
          WHERE id = ?`
       ).run(input.categoryId, percent, input.isActive ? 1 : 0, existing.id);
+    }
+
+    db.prepare("DELETE FROM discount_rule_exclusions WHERE rule_id = ?").run(
+      ruleId
+    );
+    const insertExclusion = db.prepare(
+      "INSERT INTO discount_rule_exclusions (rule_id, category_id) VALUES (?, ?)"
+    );
+    for (const excludedCategoryId of excludedIds) {
+      insertExclusion.run(ruleId, excludedCategoryId);
     }
 
     let changed = 0;
@@ -566,11 +635,13 @@ export function reapplyDiscountsAfterSync(entries: PriceSyncEntry[]): number {
 }
 
 export function fetchDiscountRules(): DiscountRule[] {
-  return db
-    .prepare(
-      "SELECT * FROM discount_rules ORDER BY (category_id IS NOT NULL), id"
-    )
-    .all() as DiscountRule[];
+  return attachExclusions(
+    db
+      .prepare(
+        "SELECT * FROM discount_rules ORDER BY (category_id IS NOT NULL), id"
+      )
+      .all() as DiscountRule[]
+  );
 }
 
 export function fetchRecentPriceHistory(limit = 50): PriceHistoryRow[] {
