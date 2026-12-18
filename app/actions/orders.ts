@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { getCart, saveCart } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { sendOrderQuoteEmail } from "@/lib/mail";
+import { resolveMinQuantities } from "@/lib/min-quantities";
 import { formatProductIdentity } from "@/lib/product-affix";
 import { siteVisibleWhere } from "@/lib/product-visibility";
 import { getRequestSiteId } from "@/lib/site-request";
@@ -21,6 +22,8 @@ type CartVariant = {
   id: number;
   attr_name: string | null;
   price: number | null;
+  product_id: number;
+  category_id: number | null;
   product_name: string;
   code: string;
 };
@@ -79,7 +82,8 @@ export async function createOrderAction(
   const placeholders = variantIds.map(() => "?").join(", ");
   const variants = db
     .prepare(
-      `SELECT v.id, v.attr_name, v.price, p.name AS product_name, p.code
+      `SELECT v.id, v.attr_name, v.price, v.product_id, p.category_id,
+              p.name AS product_name, p.code
        FROM variants v
        JOIN products p ON p.id = v.product_id
        WHERE v.id IN (${placeholders})
@@ -90,6 +94,28 @@ export async function createOrderAction(
 
   if (variants.length === 0) {
     return { error: "Sepetinizdeki ürünler artık satışta değil." };
+  }
+
+  const minQuantities = resolveMinQuantities(
+    variants.map((variant) => ({
+      variantId: variant.id,
+      productId: variant.product_id,
+      categoryId: variant.category_id,
+      price: variant.price,
+    }))
+  );
+  const belowMin = variants.filter(
+    (variant) =>
+      (cart[String(variant.id)] ?? 1) < (minQuantities.get(variant.id) ?? 1)
+  );
+  if (belowMin.length > 0) {
+    const lines = belowMin.map(
+      (variant) =>
+        `${formatProductIdentity(variant.product_name, variant.code, affixSettings).name}: en az ${(minQuantities.get(variant.id) ?? 1).toLocaleString("tr-TR")} adet`
+    );
+    return {
+      error: `Bazı ürünler minimum sipariş adetinin altında: ${lines.join(" • ")}`,
+    };
   }
 
   const note = String(formData.get("note") ?? "")

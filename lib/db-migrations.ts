@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 9;
+const MIGRATION_VERSION = 10;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -598,6 +598,31 @@ function createProfitTables(db: Db): void {
   `);
 }
 
+function createMinQuantityTables(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS min_quantity_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER REFERENCES products(id) ON DELETE CASCADE,
+      category_id INTEGER REFERENCES categories(id) ON DELETE CASCADE,
+      price_above REAL,
+      price_below REAL,
+      min_quantity INTEGER NOT NULL CHECK (min_quantity > 0),
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      CHECK (
+        (product_id IS NOT NULL AND category_id IS NULL AND price_above IS NULL AND price_below IS NULL)
+        OR (product_id IS NULL AND category_id IS NOT NULL AND price_above IS NULL AND price_below IS NULL)
+        OR (product_id IS NULL AND category_id IS NULL AND (price_above IS NOT NULL OR price_below IS NOT NULL))
+      )
+    );
+    CREATE INDEX IF NOT EXISTS idx_min_quantity_rules_product
+    ON min_quantity_rules(product_id);
+    CREATE INDEX IF NOT EXISTS idx_min_quantity_rules_category
+    ON min_quantity_rules(category_id);
+  `);
+}
+
 function createShippingTables(db: Db): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS shipping_companies (
@@ -694,6 +719,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 9) {
       createProfitTables(db);
+    }
+    if (version < 10) {
+      createMinQuantityTables(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

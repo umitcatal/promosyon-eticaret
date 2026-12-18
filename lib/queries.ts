@@ -53,6 +53,7 @@ import type {
   MenuNavItem,
   Page,
   ProductListItem,
+  ProductOption,
   ProductRow,
   SearchCategoryItem,
   SearchProductItem,
@@ -114,12 +115,27 @@ const FORMATTED_PRODUCT_CODE_SQL = `CASE ?
   ELSE p.code
 END`;
 
+// Mirror of formatProductName: the displayed name joins the formatted code to
+// the name, replacing a leading standalone canonical code instead of duplicating it.
+const FORMATTED_PRODUCT_NAME_SQL = `${FORMATTED_PRODUCT_CODE_SQL} || CASE
+  WHEN p.code <> ''
+    AND tr_fold(SUBSTR(p.name, 1, LENGTH(p.code))) = tr_fold(p.code)
+    AND (
+      LENGTH(p.name) = LENGTH(p.code)
+      OR SUBSTR(p.name, LENGTH(p.code) + 1, 1) IN (' ', CHAR(9), CHAR(10), CHAR(13))
+    )
+  THEN SUBSTR(p.name, LENGTH(p.code) + 1)
+  ELSE ' ' || p.name
+END`;
+
 function productSearchWhere(siteId: number, includeTags = false): string {
   const tagsClause = includeTags
     ? " OR tr_fold(p.tags) LIKE ? ESCAPE '\\'"
     : "";
   return `p.active = 1 AND ${siteVisibleWhere(siteId, "p")} AND (
-  tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'${tagsClause}
+  tr_fold(p.name) LIKE ? ESCAPE '\\'
+  OR tr_fold(${FORMATTED_PRODUCT_NAME_SQL}) LIKE ? ESCAPE '\\'
+  OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'${tagsClause}
 )`;
 }
 
@@ -128,12 +144,18 @@ function productSearchParams(
   settings: ProductAffixSettings,
   includeTags = false
 ): string[] {
-  const params = [
-    pattern,
+  const affixParams = [
     settings.affix ? settings.mode : "",
     settings.affix,
     settings.affix,
-    pattern,
+  ];
+  // Param order must match the LIKE targets in productSearchWhere.
+  const params = [
+    pattern, // p.name
+    ...affixParams, // display-name expression (embedded formatted code)
+    pattern, // display name
+    ...affixParams, // formatted code
+    pattern, // formatted code
   ];
   return includeTags ? [...params, pattern] : params;
 }
@@ -1411,6 +1433,17 @@ export function fetchAdminCategoryOptions(): CategoryOption[] {
        ORDER BY sort_order, name COLLATE NOCASE`
     )
     .all() as CategoryOption[];
+}
+
+export function fetchAdminProductOptions(): ProductOption[] {
+  return db
+    .prepare(
+      `SELECT id, code, name
+       FROM products
+       WHERE deleted_at IS NULL
+       ORDER BY name COLLATE NOCASE`
+    )
+    .all() as ProductOption[];
 }
 
 export async function getCategoryCardImage(

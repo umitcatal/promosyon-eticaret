@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCart, saveCart } from "@/lib/cart";
 import { siteVisibleWhere } from "@/lib/product-visibility";
+import { resolveMinQuantities } from "@/lib/min-quantities";
 import { MAX_QUANTITY_PER_ITEM } from "@/lib/quantity";
 import { getRequestSiteId } from "@/lib/site-request";
 
@@ -26,14 +27,52 @@ async function isVariantAvailable(variantId: number): Promise<boolean> {
   return Boolean(row);
 }
 
-export async function addToCartAction(formData: FormData): Promise<void> {
+function resolveVariantMinQuantity(variantId: number): number {
+  const row = db
+    .prepare(
+      `SELECT v.product_id, p.category_id, v.price
+       FROM variants v
+       JOIN products p ON p.id = v.product_id
+       WHERE v.id = ?`
+    )
+    .get(variantId) as
+    | { product_id: number; category_id: number | null; price: number | null }
+    | undefined;
+  if (!row) return 1;
+  return (
+    resolveMinQuantities([
+      {
+        variantId,
+        productId: row.product_id,
+        categoryId: row.category_id,
+        price: row.price,
+      },
+    ]).get(variantId) ?? 1
+  );
+}
+
+export type AddToCartState = { error?: string };
+
+export async function addToCartAction(
+  _prevState: AddToCartState,
+  formData: FormData
+): Promise<AddToCartState> {
   const parsed = addSchema.safeParse({
     variantId: formData.get("variantId"),
     quantity: formData.get("quantity") ?? 1,
   });
-  if (!parsed.success) return;
+  if (!parsed.success) return { error: "Geçersiz istek." };
 
-  if (!(await isVariantAvailable(parsed.data.variantId))) return;
+  if (!(await isVariantAvailable(parsed.data.variantId))) {
+    return { error: "Ürün şu anda satışta değil." };
+  }
+
+  const minQuantity = resolveVariantMinQuantity(parsed.data.variantId);
+  if (parsed.data.quantity < minQuantity) {
+    return {
+      error: `Bu ürün için minimum sipariş adeti ${minQuantity.toLocaleString("tr-TR")}'dir.`,
+    };
+  }
 
   const cart = await getCart();
   const key = String(parsed.data.variantId);
@@ -43,6 +82,7 @@ export async function addToCartAction(formData: FormData): Promise<void> {
   );
   await saveCart(cart);
   refresh();
+  return {};
 }
 
 export async function updateCartItemAction(formData: FormData): Promise<void> {
@@ -62,7 +102,9 @@ export async function updateCartItemAction(formData: FormData): Promise<void> {
   }
   if (parsed.data.quantity <= 0) {
     delete cart[key];
-  } else {
+  } else if (
+    parsed.data.quantity >= resolveVariantMinQuantity(parsed.data.variantId)
+  ) {
     cart[key] = parsed.data.quantity;
   }
   await saveCart(cart);

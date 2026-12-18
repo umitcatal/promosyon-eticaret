@@ -96,6 +96,12 @@ export type CategoryOption = {
   sort_order: number;
 };
 
+export type ProductOption = {
+  id: number;
+  code: string;
+  name: string;
+};
+
 export type CategoryTreeItem = Category & {
   children: CategoryTreeItem[];
   product_count: number;

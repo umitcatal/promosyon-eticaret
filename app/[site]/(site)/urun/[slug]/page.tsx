@@ -15,6 +15,7 @@ import { WhatsAppShareButton } from "@/components/catalog/whatsapp-share-button"
 import { FavoriteButton } from "@/components/favorites/favorite-button";
 import { descriptionToText, parseImages } from "@/lib/format";
 import { DEFAULT_CAROUSEL_STYLE } from "@/lib/home-widgets";
+import { resolveMinQuantities } from "@/lib/min-quantities";
 import { getProductBySlug, getQuoteContact, getWhatsAppSupport } from "@/lib/queries";
 import { RECENTLY_VIEWED_MAX_ITEMS } from "@/lib/recently-viewed";
 import {
@@ -129,6 +130,15 @@ async function ProductContent({
     getQuoteContact(),
   ]);
 
+  const minQuantities = resolveMinQuantities(
+    variants.map((variant) => ({
+      variantId: variant.id,
+      productId: product.id,
+      categoryId: product.category_id,
+      price: variant.price,
+    }))
+  );
+
   const detailVariants: ProductDetailVariant[] = variants.map((variant) => ({
     id: variant.id,
     name: variant.attr_name || product.name,
@@ -136,6 +146,7 @@ async function ProductContent({
     price: variant.price,
     basePrice: variant.base_price,
     stock: variant.stock,
+    minQuantity: minQuantities.get(variant.id) ?? 1,
   }));
 
   const description = descriptionToText(product.description);

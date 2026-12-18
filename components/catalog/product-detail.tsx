@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { createPortal, useFormStatus } from "react-dom";
-import { addToCartAction } from "@/app/actions/cart";
+import {
+  addToCartAction,
+  type AddToCartState,
+} from "@/app/actions/cart";
 import { ProductImage } from "@/components/catalog/product-image";
 import { QuoteActions } from "@/components/catalog/quote-actions";
 import { primaryButtonClass } from "@/components/ui/styles";
@@ -17,6 +20,7 @@ export type ProductDetailVariant = {
   price: number | null;
   basePrice: number | null;
   stock: number | null;
+  minQuantity: number;
 };
 
 function AddToCartButton({
@@ -189,17 +193,27 @@ export function ProductDetail({
   const firstAvailableId =
     variants.find((variant) => variant.stock === null || variant.stock > 0)
       ?.id ?? variants[0]?.id ?? 0;
+  const firstAvailable =
+    variants.find((variant) => variant.id === firstAvailableId) ??
+    variants[0];
   const [selectedId, setSelectedId] = useState(firstAvailableId);
   const [activeImage, setActiveImage] = useState(0);
-  const [quantityDraft, setQuantityDraft] = useState("1");
+  const [quantityDraft, setQuantityDraft] = useState(
+    String(firstAvailable?.minQuantity ?? 1)
+  );
   const quantity = clampQuantity(Number(quantityDraft));
   const [failedImages, setFailedImages] = useState<string[]>([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [cartState, cartFormAction] = useActionState(
+    addToCartAction,
+    {} as AddToCartState
+  );
 
   const selected = useMemo(
     () => variants.find((variant) => variant.id === selectedId) ?? variants[0],
     [selectedId, variants]
   );
+  const minQuantity = selected?.minQuantity ?? 1;
 
   const variantLabel =
     selected && selected.name !== productName ? selected.name : null;
@@ -243,7 +257,12 @@ export function ProductDetail({
       : null;
 
   function selectVariant(id: number) {
+    const nextMin =
+      variants.find((variant) => variant.id === id)?.minQuantity ?? 1;
     setSelectedId(id);
+    setQuantityDraft((draft) =>
+      String(clampQuantity(Number(draft), nextMin))
+    );
   }
 
   function markImageFailed(image: string) {
@@ -255,7 +274,12 @@ export function ProductDetail({
 
   function stepQuantity(delta: number) {
     setQuantityDraft((draft) =>
-      String(clampQuantity(clampQuantity(Number(draft)) + delta))
+      String(
+        clampQuantity(
+          clampQuantity(Number(draft), minQuantity) + delta,
+          minQuantity
+        )
+      )
     );
   }
 
@@ -396,53 +420,70 @@ export function ProductDetail({
             </div>
           ) : null}
 
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <div className="flex items-center rounded-sm border border-line">
-              <button
-                aria-label="Adet azalt"
-                className="flex size-11 items-center justify-center text-lg text-ink-muted transition-colors hover:text-ink"
-                onClick={() => stepQuantity(-1)}
-                type="button"
-              >
-                −
-              </button>
-              <input
-                aria-label="Adet"
-                autoComplete="off"
-                className="w-16 border-x border-line bg-transparent py-3 text-center font-mono text-sm text-ink outline-none focus:bg-surface/50"
-                inputMode="numeric"
-                onBlur={() =>
-                  setQuantityDraft((draft) =>
-                    String(clampQuantity(Number(draft)))
-                  )
-                }
-                onChange={(event) =>
-                  setQuantityDraft(
-                    event.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, MAX_QUANTITY_DIGITS)
-                  )
-                }
-                type="text"
-                value={quantityDraft}
-              />
-              <button
-                aria-label="Adet artır"
-                className="flex size-11 items-center justify-center text-lg text-ink-muted transition-colors hover:text-ink"
-                onClick={() => stepQuantity(1)}
-                type="button"
-              >
-                +
-              </button>
+          <div className="mt-8">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center rounded-sm border border-line">
+                <button
+                  aria-label="Adet azalt"
+                  className="flex size-11 items-center justify-center text-lg text-ink-muted transition-colors hover:text-ink"
+                  onClick={() => stepQuantity(-1)}
+                  type="button"
+                >
+                  −
+                </button>
+                <input
+                  aria-label="Adet"
+                  autoComplete="off"
+                  className="w-16 border-x border-line bg-transparent py-3 text-center font-mono text-sm text-ink outline-none focus:bg-surface/50"
+                  inputMode="numeric"
+                  onBlur={() =>
+                    setQuantityDraft((draft) =>
+                      String(clampQuantity(Number(draft), minQuantity))
+                    )
+                  }
+                  onChange={(event) =>
+                    setQuantityDraft(
+                      event.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, MAX_QUANTITY_DIGITS)
+                    )
+                  }
+                  type="text"
+                  value={quantityDraft}
+                />
+                <button
+                  aria-label="Adet artır"
+                  className="flex size-11 items-center justify-center text-lg text-ink-muted transition-colors hover:text-ink"
+                  onClick={() => stepQuantity(1)}
+                  type="button"
+                >
+                  +
+                </button>
+              </div>
+              <form action={cartFormAction} className="flex-1">
+                <input
+                  name="variantId"
+                  type="hidden"
+                  value={selected?.id ?? ""}
+                />
+                <input name="quantity" type="hidden" value={quantity} />
+                <AddToCartButton
+                  disabled={!selected || selected.stock === 0}
+                  outOfStock={selected?.stock === 0}
+                />
+                {cartState.error ? (
+                  <p className="mt-2 text-xs font-medium text-red-700">
+                    {cartState.error}
+                  </p>
+                ) : null}
+              </form>
             </div>
-            <form action={addToCartAction} className="flex-1">
-              <input name="variantId" type="hidden" value={selected?.id ?? ""} />
-              <input name="quantity" type="hidden" value={quantity} />
-              <AddToCartButton
-                disabled={!selected || selected.stock === 0}
-                outOfStock={selected?.stock === 0}
-              />
-            </form>
+            {minQuantity > 1 ? (
+              <p className="mt-2 font-mono text-[11px] tracking-[0.08em] text-ink-muted uppercase">
+                Minimum sipariş adeti:{" "}
+                {minQuantity.toLocaleString("tr-TR")}
+              </p>
+            ) : null}
           </div>
 
           <div className="mt-4">

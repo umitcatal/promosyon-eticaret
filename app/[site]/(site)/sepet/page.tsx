@@ -9,6 +9,7 @@ import { firstImage, formatPrice } from "@/lib/format";
 import { getCart } from "@/lib/cart";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { resolveMinQuantities } from "@/lib/min-quantities";
 import { formatProductIdentity } from "@/lib/product-affix";
 import { getVatRate } from "@/lib/queries";
 import { getCurrentSiteId } from "@/lib/site-context";
@@ -28,6 +29,8 @@ type CartRow = {
   images: string;
   product_images: string;
   price: number | null;
+  product_id: number;
+  category_id: number | null;
   product_name: string;
   product_slug: string;
   code: string;
@@ -43,8 +46,9 @@ export default async function CartPage() {
     variantIds.length > 0
       ? (db
           .prepare(
-            `SELECT v.id, v.attr_name, v.images, p.images AS product_images, v.price,
-                    p.name AS product_name, p.slug AS product_slug, p.code
+            `SELECT v.id, v.attr_name, v.images, v.product_id, p.images AS product_images,
+                    v.price, p.category_id, p.name AS product_name,
+                    p.slug AS product_slug, p.code
              FROM variants v
              JOIN products p ON p.id = v.product_id
              WHERE v.id IN (${variantIds.map(() => "?").join(", ")})
@@ -65,6 +69,18 @@ export default async function CartPage() {
       code: identity.code,
     };
   });
+
+  const minQuantities = resolveMinQuantities(
+    cartRows.map((row) => ({
+      variantId: row.id,
+      productId: row.product_id,
+      categoryId: row.category_id,
+      price: row.price,
+    }))
+  );
+  const belowMinCount = rows.filter(
+    (row) => (cart[String(row.id)] ?? 1) < (minQuantities.get(row.id) ?? 1)
+  ).length;
 
   const user = await getCurrentUser();
   const vatRate = getVatRate();
@@ -117,7 +133,6 @@ export default async function CartPage() {
             const lineTotal = formatPrice(
               row.price !== null ? row.price * quantity : null
             );
-
             return (
               <div
                 className="flex gap-4 rounded-2xl border border-zinc-200 bg-white p-4"
@@ -162,7 +177,11 @@ export default async function CartPage() {
                   </div>
 
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3">
-                    <CartQuantity quantity={quantity} variantId={row.id} />
+                    <CartQuantity
+                      minQuantity={minQuantities.get(row.id) ?? 1}
+                      quantity={quantity}
+                      variantId={row.id}
+                    />
 
                     <div className="text-right">
                       {price ? (
@@ -217,6 +236,14 @@ export default async function CartPage() {
               </>
             ) : null}
           </dl>
+
+          {belowMinCount > 0 ? (
+            <p className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium leading-5 text-red-700">
+              {belowMinCount} ürün minimum sipariş adetinin altında. Siparişi
+              tamamlayabilmek için adetleri güncelleyin veya ürünleri
+              kaldırın.
+            </p>
+          ) : null}
 
           <CheckoutForm
             idempotencyKey={randomUUID()}
