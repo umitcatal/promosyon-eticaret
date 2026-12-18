@@ -7,6 +7,7 @@ import { SiteIdentityForm } from "@/components/admin/site-identity-form";
 import { readCatalogSettings } from "@/lib/catalog-settings";
 import { GoogleTagForm } from "@/components/admin/google-tag-form";
 import { MailSettingsForm } from "@/components/admin/mail-settings-form";
+import { MailSignatureBannerForm } from "@/components/admin/mail-signature-banner-form";
 import { QuoteContactForm } from "@/components/admin/quote-contact-form";
 import { SettingsForm } from "@/components/admin/settings-form";
 import { SearchPlaceholderForm } from "@/components/admin/search-placeholder-form";
@@ -25,7 +26,9 @@ import {
   getSiteLogoWidths,
   getProductAffixSettings,
   getSiteSetting,
+  getMailSignatureBannerUrl,
 } from "@/lib/site-settings";
+import { getSiteBaseUrl } from "@/lib/sites";
 import { readSearchPlaceholderSettings } from "@/lib/search-placeholder-settings";
 import { readWhatsAppSupport } from "@/lib/whatsapp-settings";
 import { DEFAULT_PRODUCT_XML_URL } from "@/lib/xml";
@@ -46,6 +49,10 @@ export default async function AdminSettingsPage() {
   const googleTag = getGoogleTagIdSetting(siteId);
   const vatRate = getVatRate();
   const mailSettings = getMailSettingsPublic(siteId);
+  const signatureBanner = getMailSignatureBannerUrl(siteId);
+  const signatureBannerAbsolute = signatureBanner
+    ? `${getSiteBaseUrl(siteId)}${signatureBanner}`
+    : null;
   const whatsapp = readWhatsAppSupport(siteId);
   const productAffix = getProductAffixSettings(siteId);
   const quoteContact = readQuoteContactSettings(siteId);
@@ -241,6 +248,24 @@ export default async function AdminSettingsPage() {
         </p>
         <div className="mt-4">
           <MailSettingsForm settings={mailSettings} />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <h3 className="text-base font-bold text-zinc-900">
+          Mail İmza Bannerı
+        </h3>
+        <p className="mt-1 text-sm leading-6 text-zinc-500">
+          Mail imzalarınızda kullanmak üzere bir banner görseli yükleyin.
+          Yükleme sonrası banner adresini kopyalayıp mail istemcinizin
+          (Outlook, Gmail vb.) imza ayarlarına ekleyebilirsiniz. Ayar her alan
+          adı için ayrı saklanır.
+        </p>
+        <div className="mt-4">
+          <MailSignatureBannerForm
+            absoluteUrl={signatureBannerAbsolute}
+            bannerUrl={signatureBanner}
+          />
         </div>
       </section>
     </div>

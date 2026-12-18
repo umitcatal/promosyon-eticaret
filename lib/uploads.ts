@@ -46,6 +46,11 @@ const LOGO_BUCKET: UploadBucket = {
   prefix: "/uploads/logo/",
 };
 
+const SIGNATURE_BUCKET: UploadBucket = {
+  dir: path.join(UPLOAD_ROOT, "signatures"),
+  prefix: "/uploads/signatures/",
+};
+
 const FAVICON_BUCKET: UploadBucket = {
   dir: path.join(UPLOAD_ROOT, "favicon"),
   prefix: "/uploads/favicon/",
@@ -307,6 +312,14 @@ export function saveLogoImage(file: File): Promise<string> {
 
 export function deleteLogoImage(url: string | null): Promise<void> {
   return deleteImage(url, LOGO_BUCKET);
+}
+
+export function saveSignatureImage(file: File): Promise<string> {
+  return saveImage(file, SIGNATURE_BUCKET);
+}
+
+export function deleteSignatureImage(url: string | null): Promise<void> {
+  return deleteImage(url, SIGNATURE_BUCKET);
 }
 
 export async function saveFaviconImages(file: File): Promise<SiteFavicon> {

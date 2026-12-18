@@ -37,6 +37,7 @@ export const OG_IMAGE_KEY = "og_image_url";
 export const LOGO_URL_KEY = "logo_url";
 export const LOGO_WIDTH_HEADER_KEY = "logo_width_header";
 export const LOGO_WIDTH_FOOTER_KEY = "logo_width_footer";
+export const MAIL_SIGNATURE_BANNER_KEY = "mail_signature_banner_url";
 export const FAVICON_KEY = "favicon";
 
 export const LOGO_WIDTH_MIN = 40;
@@ -147,6 +148,10 @@ export function getSiteLogoWidths(siteId: number): SiteLogoWidths {
     header: parseLogoWidth(getSiteSetting(siteId, LOGO_WIDTH_HEADER_KEY)),
     footer: parseLogoWidth(getSiteSetting(siteId, LOGO_WIDTH_FOOTER_KEY)),
   };
+}
+
+export function getMailSignatureBannerUrl(siteId: number): string | null {
+  return trimmedSetting(siteId, MAIL_SIGNATURE_BANNER_KEY) || null;
 }
 
 export function getSiteSettings(siteId: number): Record<string, string> {

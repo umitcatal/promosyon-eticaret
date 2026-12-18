@@ -67,6 +67,7 @@ import {
   LOGO_WIDTH_HEADER_KEY,
   LOGO_WIDTH_MAX,
   LOGO_WIDTH_MIN,
+  MAIL_SIGNATURE_BANNER_KEY,
   getSiteIdentity,
   getSiteSetting,
   setSiteSetting,
@@ -84,10 +85,12 @@ import {
   deleteCategoryImage,
   deleteLogoImage,
   deleteProductImage,
+  deleteSignatureImage,
   deleteSliderImage,
   mirrorProductImages,
   saveCategoryImage,
   saveLogoImage,
+  saveSignatureImage,
   saveSliderImage,
 } from "@/lib/uploads";
 
@@ -1371,6 +1374,48 @@ export async function saveLogoWidthsAction(
     message: "Logo genişlikleri kaydedildi.",
     nonce: crypto.randomUUID(),
   };
+}
+
+export async function saveMailSignatureBannerAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const current = getSiteSetting(siteId, MAIL_SIGNATURE_BANNER_KEY);
+  const file = formData.get("banner");
+
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "Lütfen bir banner görseli seçin." };
+  }
+
+  try {
+    const newImage = await saveSignatureImage(file);
+    setSiteSetting(siteId, MAIL_SIGNATURE_BANNER_KEY, newImage);
+    if (current && current !== newImage) await deleteSignatureImage(current);
+    updateTag("settings");
+    updateTag(siteTag(siteId, "settings"));
+    return {
+      ok: true,
+      message: "İmza bannerı güncellendi.",
+      nonce: crypto.randomUUID(),
+    };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}
+
+export async function removeMailSignatureBannerAction(
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _formData: FormData
+): Promise<void> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const current = getSiteSetting(siteId, MAIL_SIGNATURE_BANNER_KEY);
+  setSiteSetting(siteId, MAIL_SIGNATURE_BANNER_KEY, "");
+  if (current) await deleteSignatureImage(current);
+  updateTag("settings");
+  updateTag(siteTag(siteId, "settings"));
 }
 
 export async function syncPricesAction(): Promise<AdminActionState> {
