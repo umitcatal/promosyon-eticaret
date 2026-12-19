@@ -253,7 +253,9 @@ export async function updateProductAction(
       }
 
       const updateVariant = db.prepare(
-        `UPDATE variants SET price = ?, price_source = ?, price_updated_at = datetime('now'), is_hidden = ?
+        `UPDATE variants
+         SET price = ?, price_source = ?, price_updated_at = datetime('now'),
+             is_hidden = ?, updated_at = datetime('now')
          WHERE id = ?`
       );
       const readVariantPrice = db.prepare(

@@ -796,7 +796,7 @@ export async function getProductsByCategorySlug(
 }
 
 export async function getProductBySlug(slug: string): Promise<{
-  product: ProductRow;
+  product: ProductRow & { data_updated_at: string };
   variants: VariantRow[];
   category: Category | null;
   parent: Category | null;
@@ -825,6 +825,37 @@ export async function getProductBySlug(slug: string): Promise<{
     meta_description: product.meta_description,
   });
 
+  const updatedRow = db
+    .prepare(
+      `SELECT MAX(ts) AS updated_at FROM (
+         SELECT updated_at AS ts FROM products WHERE id = ?
+         UNION ALL
+         SELECT MAX(updated_at) FROM variants WHERE product_id = ?
+         UNION ALL
+         SELECT MAX(price_updated_at) FROM variants WHERE product_id = ?
+         UNION ALL
+         SELECT updated_at FROM product_site_descriptions
+         WHERE site_id = ? AND product_id = ?
+         UNION ALL
+         SELECT updated_at FROM product_site_seo
+         WHERE site_id = ? AND product_id = ?
+         UNION ALL
+         SELECT updated_at FROM product_site_visibility
+         WHERE site_id = ? AND product_id = ?
+       )`
+    )
+    .get(
+      product.id,
+      product.id,
+      product.id,
+      siteId,
+      product.id,
+      siteId,
+      product.id,
+      siteId,
+      product.id
+    ) as { updated_at: string | null };
+
   const variants = db
     .prepare(
       `SELECT * FROM variants
@@ -851,6 +882,7 @@ export async function getProductBySlug(slug: string): Promise<{
       meta_title: seo.meta_title,
       meta_description: seo.meta_description,
       ...formatProductIdentity(product.name, product.code, affixSettings),
+      data_updated_at: updatedRow.updated_at ?? product.updated_at,
     },
     variants,
     category,

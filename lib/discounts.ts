@@ -282,6 +282,16 @@ function logPriceHistory(row: {
   );
 }
 
+const touchProductUpdatedAt = db.prepare(
+  "UPDATE products SET updated_at = datetime('now') WHERE id = ?"
+);
+
+function touchProducts(productIds: Iterable<number>): void {
+  for (const productId of new Set(productIds)) {
+    touchProductUpdatedAt.run(productId);
+  }
+}
+
 const selectVariantState = db.prepare(
   `SELECT v.id, v.price, v.base_price, v.source_price, v.discount_rule_id,
           v.profit_rule_id, v.product_id, p.category_id, p.deleted_at
@@ -383,6 +393,7 @@ function recomputeInTransaction(
   const activeDiscountRules = getActiveDiscountRules();
   const activeProfitRules = getActiveProfitRules();
   const parents = loadCategoryParents();
+  const changedProductIds = new Set<number>();
   let changed = 0;
 
   for (const variantId of variantIds) {
@@ -390,12 +401,16 @@ function recomputeInTransaction(
     if (!state) continue;
 
     if (state.price === null) {
-      if (hasRuleState(state)) clearVariantRules.run(variantId);
+      if (hasRuleState(state) && clearVariantRules.run(variantId).changes > 0) {
+        changedProductIds.add(state.product_id);
+      }
       continue;
     }
 
     if (state.deleted_at !== null) {
-      if (hasRuleState(state)) clearVariantRules.run(variantId);
+      if (hasRuleState(state) && clearVariantRules.run(variantId).changes > 0) {
+        changedProductIds.add(state.product_id);
+      }
       continue;
     }
 
@@ -421,6 +436,7 @@ function recomputeInTransaction(
       next.discount_rule_id,
       variantId
     );
+    changedProductIds.add(state.product_id);
 
     const action = resolveHistoryAction(state, next, profitRule, discountRule, historyAction);
     const rule = action.startsWith("profit")
@@ -437,6 +453,7 @@ function recomputeInTransaction(
     });
     changed += 1;
   }
+  touchProducts(changedProductIds);
   return changed;
 }
 
@@ -507,18 +524,23 @@ function restoreRuleVariants(
   );
 
   const restoredIds: number[] = [];
+  const restoredProductIds = new Set<number>();
   for (const row of rows) {
     if (row.base_price === null) {
-      db.prepare(
-        `UPDATE variants
-         SET source_price = CASE WHEN profit_rule_id IS NULL THEN NULL ELSE source_price END,
-             discount_rule_id = NULL, updated_at = datetime('now')
-         WHERE id = ?`
-      ).run(row.id);
+      const info = db
+        .prepare(
+          `UPDATE variants
+           SET source_price = CASE WHEN profit_rule_id IS NULL THEN NULL ELSE source_price END,
+               discount_rule_id = NULL, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .run(row.id);
+      if (info.changes > 0) restoredProductIds.add(row.product_id);
       continue;
     }
     restore.run(row.base_price, row.id);
     restoredIds.push(row.id);
+    restoredProductIds.add(row.product_id);
     logPriceHistory({
       variantId: row.id,
       productId: row.product_id,
@@ -529,6 +551,7 @@ function restoreRuleVariants(
       percent: null,
     });
   }
+  touchProducts(restoredProductIds);
   return restoredIds;
 }
 
@@ -772,6 +795,7 @@ export function applyDiscountAfterManualWrite(
   const activeDiscountRules = getActiveDiscountRules();
   const activeProfitRules = getActiveProfitRules();
   const parents = loadCategoryParents();
+  const changedProductIds = new Set<number>();
 
   for (const entry of entries) {
     const state = selectVariantState.get(entry.variantId) as
@@ -780,7 +804,9 @@ export function applyDiscountAfterManualWrite(
     if (!state) continue;
 
     if (entry.price === null) {
-      clearVariantRules.run(entry.variantId);
+      if (clearVariantRules.run(entry.variantId).changes > 0) {
+        changedProductIds.add(state.product_id);
+      }
       logPriceHistory({
         variantId: entry.variantId,
         productId: state.product_id,
@@ -818,6 +844,7 @@ export function applyDiscountAfterManualWrite(
         next.discount_rule_id,
         entry.variantId
       );
+      changedProductIds.add(state.product_id);
     }
 
     const rule = next.discount_rule_id !== null ? discountRule : profitRule;
@@ -836,6 +863,7 @@ export function applyDiscountAfterManualWrite(
       });
     }
   }
+  touchProducts(changedProductIds);
 }
 
 /**
@@ -851,6 +879,7 @@ export function reapplyDiscountsAfterSync(entries: PriceSyncEntry[]): number {
     const activeDiscountRules = getActiveDiscountRules();
     const activeProfitRules = getActiveProfitRules();
     const parents = loadCategoryParents();
+    const changedProductIds = new Set<number>();
     let changed = 0;
 
     for (const [variantId, oldPrice] of unique) {
@@ -860,12 +889,16 @@ export function reapplyDiscountsAfterSync(entries: PriceSyncEntry[]): number {
       if (!state) continue;
 
       if (state.price === null) {
-        if (hasRuleState(state)) clearVariantRules.run(variantId);
+        if (hasRuleState(state) && clearVariantRules.run(variantId).changes > 0) {
+          changedProductIds.add(state.product_id);
+        }
         continue;
       }
 
       if (state.deleted_at !== null) {
-        if (hasRuleState(state)) clearVariantRules.run(variantId);
+        if (hasRuleState(state) && clearVariantRules.run(variantId).changes > 0) {
+          changedProductIds.add(state.product_id);
+        }
         continue;
       }
 
@@ -893,6 +926,7 @@ export function reapplyDiscountsAfterSync(entries: PriceSyncEntry[]): number {
           next.discount_rule_id,
           variantId
         );
+        changedProductIds.add(state.product_id);
         logPriceHistory({
           variantId,
           productId: state.product_id,
@@ -919,6 +953,7 @@ export function reapplyDiscountsAfterSync(entries: PriceSyncEntry[]): number {
         });
       }
     }
+    touchProducts(changedProductIds);
     return changed;
   });
 

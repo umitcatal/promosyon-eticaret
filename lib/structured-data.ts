@@ -77,6 +77,7 @@ export function productJsonLd(input: {
   urlPath: string;
   brandName: string;
   categoryName: string | null;
+  dateModified?: string | null;
 }): JsonLdObject {
   const data: JsonLdObject = {
     "@context": "https://schema.org",
@@ -91,6 +92,7 @@ export function productJsonLd(input: {
   const image = absolute(input.baseUrl, input.image);
   if (image) data.image = [image];
   if (input.categoryName) data.category = input.categoryName;
+  if (input.dateModified) data.dateModified = input.dateModified;
 
   return data;
 }

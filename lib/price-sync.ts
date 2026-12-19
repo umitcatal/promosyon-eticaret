@@ -43,6 +43,10 @@ export async function syncPrices(): Promise<PriceSyncResult> {
       SELECT id FROM products WHERE code = ? AND source = 'xml'
     )
   `);
+  const touchProductByCode = db.prepare(`
+    UPDATE products SET updated_at = datetime('now')
+    WHERE code = ? AND source = 'xml'
+  `);
   const readByProductCode = db.prepare(`
     SELECT v.id, v.price FROM variants v
     JOIN products p ON p.id = v.product_id
@@ -67,6 +71,7 @@ export async function syncPrices(): Promise<PriceSyncResult> {
       }
       const info = updateByProductCode.run(record.price, record.code);
       updated += info.changes;
+      if (info.changes > 0) touchProductByCode.run(record.code);
     }
   });
   run();

@@ -13,7 +13,12 @@ import { RecentlyViewedTracker } from "@/components/catalog/recently-viewed-trac
 import { SimilarProducts } from "@/components/catalog/similar-products";
 import { WhatsAppShareButton } from "@/components/catalog/whatsapp-share-button";
 import { FavoriteButton } from "@/components/favorites/favorite-button";
-import { descriptionToText, parseImages } from "@/lib/format";
+import {
+  descriptionToText,
+  formatDataUpdateTimestamp,
+  parseImages,
+  parseSqliteDate,
+} from "@/lib/format";
 import { DEFAULT_CAROUSEL_STYLE } from "@/lib/home-widgets";
 import { resolveMinQuantities } from "@/lib/min-quantities";
 import { getProductBySlug, getQuoteContact, getWhatsAppSupport } from "@/lib/queries";
@@ -150,6 +155,12 @@ async function ProductContent({
   }));
 
   const description = descriptionToText(product.description);
+  const dataUpdatedAtLabel = formatDataUpdateTimestamp(product.data_updated_at);
+  const descriptionText =
+    description && product.source === "xml" && dataUpdatedAtLabel
+      ? `${description}\n\nSon veri güncelleme: ${dataUpdatedAtLabel}`
+      : description;
+  const dataUpdatedAt = parseSqliteDate(product.data_updated_at);
   const printPricesHtml = product.baski_fiyatlari ?? "";
   const hasPrintPrices = printPricesHtml.includes("<img");
   const tags = (product.tags ?? "")
@@ -183,6 +194,9 @@ async function ProductContent({
             urlPath: `/urun/${product.slug}`,
             brandName: siteIdentity.siteName,
             categoryName: category?.name ?? null,
+            dateModified: Number.isNaN(dataUpdatedAt.getTime())
+              ? null
+              : dataUpdatedAt.toISOString(),
           }),
           breadcrumbJsonLd(
             baseUrl,
@@ -231,10 +245,10 @@ async function ProductContent({
         />
       </div>
 
-      {description ? (
+      {descriptionText ? (
         <Section label="Ürün açıklaması">
           <p className="max-w-3xl text-sm leading-7 whitespace-pre-line text-ink-muted">
-            {description}
+            {descriptionText}
           </p>
         </Section>
       ) : null}

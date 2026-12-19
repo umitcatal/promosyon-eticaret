@@ -335,14 +335,14 @@ export async function syncCatalog(): Promise<SyncResult> {
 
     const deactivatedProducts = db
       .prepare(
-        `UPDATE products SET active = 0
+        `UPDATE products SET active = 0, updated_at = datetime('now')
          WHERE active = 1 AND source = 'xml'
            AND id NOT IN (SELECT id FROM sync_seen_products)`
       )
       .run().changes;
     const deactivatedVariants = db
       .prepare(
-        `UPDATE variants SET active = 0
+        `UPDATE variants SET active = 0, updated_at = datetime('now')
          WHERE active = 1 AND source = 'xml'
            AND id NOT IN (SELECT id FROM sync_seen_variants)`
       )

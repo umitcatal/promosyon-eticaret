@@ -25,6 +25,38 @@ export function formatDate(value: string): string {
   }).format(parseSqliteDate(value));
 }
 
+const DATA_UPDATE_NOTE_SUFFIX =
+  /(?:\s|&nbsp;|<br\s*\/?>)*Son veri güncelleme:\s*\d{2}[-./]\d{2}[-./]\d{4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?\s*$/i;
+
+export function stripDataUpdateNote(raw: string | null | undefined): string {
+  if (!raw) return "";
+  return raw
+    .replace(DATA_UPDATE_NOTE_SUFFIX, "")
+    .replace(/(?:<br\s*\/?>\s*)+$/i, "")
+    .trim();
+}
+
+export function formatDataUpdateTimestamp(
+  value: string | null | undefined
+): string | null {
+  if (!value) return null;
+  const date = parseSqliteDate(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Istanbul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("day")}-${part("month")}-${part("year")} ${part("hour")}:${part("minute")}:${part("second")}`;
+}
+
 export function firstImage(imagesJson: string | null | undefined): string | null {
   if (!imagesJson) return null;
   try {
@@ -53,8 +85,9 @@ export function parseImages(imagesJson: string | null | undefined): string[] {
 }
 
 export function descriptionToText(raw: string | null | undefined): string {
-  if (!raw) return "";
-  return raw
+  const cleaned = stripDataUpdateNote(raw);
+  if (!cleaned) return "";
+  return cleaned
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/gi, " ")

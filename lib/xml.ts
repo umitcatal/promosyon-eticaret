@@ -1,4 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
+import { stripDataUpdateNote } from "./format";
 import { getXmlPathRelative, readXmlFile, saveXmlFile } from "./xml-file";
 
 export type XmlRecord = {
@@ -200,7 +201,7 @@ export function parseRatio(raw: unknown): number | null {
 
 export function cleanDescription(raw: string | undefined): string {
   if (!raw) return "";
-  return raw
+  return stripDataUpdateNote(raw)
     .replace(/<br\s*\/?>\s*\d{2}-\d{2}-\d{4}\s+\d{2}:\d{2}:\d{2}\s*$/i, "")
     .replace(/(<br\s*\/?>\s*)+$/i, "")
     .trim();
