@@ -1,6 +1,7 @@
 import { SyncPricesButton } from "@/components/admin/sync-buttons";
 import { LogoForm } from "@/components/admin/logo-form";
 import { ProductAffixForm } from "@/components/admin/product-affix-form";
+import { ProductListForm } from "@/components/admin/product-list-form";
 import { CatalogForm } from "@/components/admin/catalog-form";
 import { SiteFaviconForm } from "@/components/admin/site-favicon-form";
 import { SiteIdentityForm } from "@/components/admin/site-identity-form";
@@ -27,6 +28,7 @@ import {
   getProductAffixSettings,
   getSiteSetting,
   getMailSignatureBannerUrl,
+  readProductListSettings,
 } from "@/lib/site-settings";
 import { getSiteBaseUrl } from "@/lib/sites";
 import { readSearchPlaceholderSettings } from "@/lib/search-placeholder-settings";
@@ -55,6 +57,7 @@ export default async function AdminSettingsPage() {
     : null;
   const whatsapp = readWhatsAppSupport(siteId);
   const productAffix = getProductAffixSettings(siteId);
+  const productList = readProductListSettings(siteId);
   const quoteContact = readQuoteContactSettings(siteId);
   const catalog = readCatalogSettings(siteId);
   const searchPlaceholder = readSearchPlaceholderSettings(siteId);
@@ -193,6 +196,18 @@ export default async function AdminSettingsPage() {
         </p>
         <div className="mt-4">
           <ProductAffixForm settings={productAffix} />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <h3 className="text-base font-bold text-zinc-900">Ürün Listesi</h3>
+        <p className="mt-1 text-sm leading-6 text-zinc-500">
+          Mağazadaki ürün listelerinin sayfalama veya sonsuz kaydırma ile
+          gösterilmesini ve bir seferde yüklenen ürün sayısını yönetin. Ayar
+          her alan adı için ayrı saklanır.
+        </p>
+        <div className="mt-4">
+          <ProductListForm settings={productList} />
         </div>
       </section>
 

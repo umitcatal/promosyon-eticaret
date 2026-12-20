@@ -1,11 +1,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { CatalogHeading } from "@/components/catalog/catalog-chrome";
 import { CategorySidebar } from "@/components/catalog/category-sidebar";
+import { GridColumnsToggle } from "@/components/catalog/grid-columns-toggle";
+import { InfiniteProductGrid } from "@/components/catalog/infinite-product-grid";
 import { Pagination } from "@/components/catalog/pagination";
-import { ProductGrid } from "@/components/catalog/product-card";
+import { ProductGrid, type GridColumns } from "@/components/catalog/product-card";
 import { SortSelect } from "@/components/catalog/sort-select";
-import { getAllProducts, getCategorySidebarTree } from "@/lib/queries";
+import { getAllProducts, getCategorySidebarTree, getProductListSettings } from "@/lib/queries";
+import { PRODUCT_GRID_COLS_COOKIE } from "@/lib/product-list-settings";
 import { openGraphBase } from "@/lib/seo";
 import { getCurrentSiteId } from "@/lib/site-context";
 import { getSiteIdentity } from "@/lib/site-settings";
@@ -50,9 +54,21 @@ async function AllProductsContent({
   searchParams: Promise<{ sayfa?: string; sirala?: string }>;
 }) {
   const query = await searchParams;
-  const page = Number(query.sayfa ?? "1") || 1;
+  const settings = await getProductListSettings();
+  const page =
+    settings.mode === "infinite"
+      ? 1
+      : Number(query.sayfa ?? "1") || 1;
   const sort = query.sirala ?? "newest";
-  const products = await getAllProducts({ page, sort });
+  const cookieStore = await cookies();
+  const columns: GridColumns =
+    cookieStore.get(PRODUCT_GRID_COLS_COOKIE)?.value === "5" ? 5 : 4;
+  const products = await getAllProducts({
+    page,
+    sort,
+    pageSize: settings.pageSize,
+  });
+  const infinite = settings.mode === "infinite";
 
   const paginationQuery: Record<string, string> = {};
   if (sort !== "newest") paginationQuery.sirala = sort;
@@ -60,23 +76,46 @@ async function AllProductsContent({
   return (
     <div>
       <CatalogHeading
-        aside={<SortSelect value={sort} />}
+        aside={
+          <>
+            <SortSelect value={sort} />
+            <GridColumnsToggle columns={columns} />
+          </>
+        }
         eyebrow="Katalog"
-        meta={`${products.total} ürün · sayfa ${String(products.page).padStart(2, "0")}`}
+        meta={
+          infinite
+            ? `${products.total} ürün`
+            : `${products.total} ürün · sayfa ${String(products.page).padStart(2, "0")}`
+        }
         title="Tüm Ürünler"
       />
 
       <div className="mt-8">
-        <ProductGrid products={products.items} />
+        {infinite ? (
+          <InfiniteProductGrid
+            columns={columns}
+            initialProducts={products.items}
+            key={`all-${sort}`}
+            list="all"
+            pageSize={settings.pageSize}
+            sort={sort === "newest" ? undefined : sort}
+            total={products.total}
+          />
+        ) : (
+          <ProductGrid columns={columns} products={products.items} />
+        )}
       </div>
 
-      <Pagination
-        basePath="/urunler"
-        page={products.page}
-        pageSize={products.pageSize}
-        query={paginationQuery}
-        total={products.total}
-      />
+      {!infinite ? (
+        <Pagination
+          basePath="/urunler"
+          page={products.page}
+          pageSize={products.pageSize}
+          query={paginationQuery}
+          total={products.total}
+        />
+      ) : null}
     </div>
   );
 }

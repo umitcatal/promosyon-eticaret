@@ -1,9 +1,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { CatalogHeading } from "@/components/catalog/catalog-chrome";
+import { GridColumnsToggle } from "@/components/catalog/grid-columns-toggle";
+import { InfiniteProductGrid } from "@/components/catalog/infinite-product-grid";
 import { Pagination } from "@/components/catalog/pagination";
-import { ProductGrid } from "@/components/catalog/product-card";
-import { searchProducts } from "@/lib/queries";
+import { ProductGrid, type GridColumns } from "@/components/catalog/product-card";
+import { getProductListSettings, searchProducts } from "@/lib/queries";
+import { PRODUCT_GRID_COLS_COOKIE } from "@/lib/product-list-settings";
 
 export const metadata: Metadata = {
   title: "Ürün Ara",
@@ -35,17 +39,31 @@ async function SearchContent({
 }) {
   const query = await searchParams;
   const q = typeof query.q === "string" ? query.q : "";
-  const page = Number(query.sayfa ?? "1") || 1;
-  const results = await searchProducts(q, { page });
+  const settings = await getProductListSettings();
+  const page =
+    settings.mode === "infinite"
+      ? 1
+      : Number(query.sayfa ?? "1") || 1;
+  const cookieStore = await cookies();
+  const columns: GridColumns =
+    cookieStore.get(PRODUCT_GRID_COLS_COOKIE)?.value === "5" ? 5 : 4;
+  const results = await searchProducts(q, {
+    page,
+    pageSize: settings.pageSize,
+  });
   const searching = q.trim().length >= 2;
+  const infinite = settings.mode === "infinite";
 
   return (
     <div>
       <CatalogHeading
+        aside={searching ? <GridColumnsToggle columns={columns} /> : undefined}
         eyebrow="Arama"
         meta={
           searching
-            ? `${results.total} sonuç · sayfa ${String(results.page).padStart(2, "0")}`
+            ? infinite
+              ? `${results.total} sonuç`
+              : `${results.total} sonuç · sayfa ${String(results.page).padStart(2, "0")}`
             : "en az 2 karakter"
         }
         title={searching ? `\u201C${q.trim()}\u201D` : "Ürün Ara"}
@@ -54,15 +72,29 @@ async function SearchContent({
       {searching ? (
         <>
           <div className="mt-8">
-            <ProductGrid products={results.items} />
+            {infinite ? (
+              <InfiniteProductGrid
+                columns={columns}
+                initialProducts={results.items}
+                key={`search-${q.trim()}`}
+                list="search"
+                pageSize={settings.pageSize}
+                q={q.trim()}
+                total={results.total}
+              />
+            ) : (
+              <ProductGrid columns={columns} products={results.items} />
+            )}
           </div>
-          <Pagination
-            basePath="/arama"
-            page={results.page}
-            pageSize={results.pageSize}
-            query={{ q }}
-            total={results.total}
-          />
+          {!infinite ? (
+            <Pagination
+              basePath="/arama"
+              page={results.page}
+              pageSize={results.pageSize}
+              query={{ q }}
+              total={results.total}
+            />
+          ) : null}
         </>
       ) : (
         <p className="mt-8 max-w-lg text-sm leading-7 text-ink-muted">

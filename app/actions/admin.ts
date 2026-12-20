@@ -38,6 +38,11 @@ import {
   normalizeProductAffixSettings,
   PRODUCT_AFFIX_SETTING_KEY,
 } from "@/lib/product-affix";
+import {
+  MAX_PRODUCT_PAGE_SIZE,
+  MIN_PRODUCT_PAGE_SIZE,
+  PRODUCT_LIST_SETTINGS_KEY,
+} from "@/lib/product-list-settings";
 import { saveProductDescriptionOverride } from "@/lib/product-descriptions";
 import { saveProductSiteVisibility } from "@/lib/product-visibility";
 import {
@@ -1098,6 +1103,46 @@ export async function saveProductAffixSettingsAction(
     message: settings.affix
       ? `Ürün kodu ${settings.mode === "prefix" ? "ön ek" : "son ek"} ayarı kaydedildi.`
       : "Ürün kodu biçimlendirmesi kapatıldı.",
+    nonce: crypto.randomUUID(),
+  };
+}
+
+export async function saveProductListSettingsAction(
+  _prevState: AdminActionState,
+  formData: FormData
+): Promise<AdminActionState> {
+  await requireAdmin();
+  const siteId = await getAdminSiteId();
+  const mode = String(formData.get("mode") ?? "");
+  const pageSize = Number(String(formData.get("pageSize") ?? "").trim());
+
+  if (mode !== "pagination" && mode !== "infinite") {
+    return { error: "Geçerli bir listeleme modu seçin." };
+  }
+  if (
+    !Number.isInteger(pageSize) ||
+    pageSize < MIN_PRODUCT_PAGE_SIZE ||
+    pageSize > MAX_PRODUCT_PAGE_SIZE
+  ) {
+    return {
+      error: `Ürün sayısı ${MIN_PRODUCT_PAGE_SIZE}–${MAX_PRODUCT_PAGE_SIZE} arasında bir tam sayı olmalı.`,
+    };
+  }
+
+  setSiteSetting(
+    siteId,
+    PRODUCT_LIST_SETTINGS_KEY,
+    JSON.stringify({ mode, pageSize })
+  );
+  updateTag("settings");
+  updateTag(siteTag(siteId, "settings"));
+
+  return {
+    ok: true,
+    message:
+      mode === "infinite"
+        ? `Sonsuz kaydırma etkinleştirildi; her yüklemede ${pageSize} ürün gösterilecek.`
+        : `Sayfalama etkinleştirildi; her sayfada ${pageSize} ürün gösterilecek.`,
     nonce: crypto.randomUUID(),
   };
 }

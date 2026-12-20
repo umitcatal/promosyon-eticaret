@@ -31,6 +31,7 @@ import {
   getProductAffixSettings,
   getSiteSetting,
   getSiteLogoWidths,
+  readProductListSettings,
 } from "./site-settings";
 import {
   formatProductIdentity,
@@ -66,8 +67,13 @@ import type { QuoteContact } from "./quote";
 import { readQuoteContact, readSiteContact, type SiteContact } from "./quote-contact";
 import type { WhatsAppSupport } from "./whatsapp";
 import { readWhatsAppSupport } from "./whatsapp-settings";
+import {
+  DEFAULT_PRODUCT_PAGE_SIZE,
+  normalizeProductPageSize,
+  type ProductListSettings,
+} from "./product-list-settings";
 
-export const PAGE_SIZE = 12;
+export const PAGE_SIZE = DEFAULT_PRODUCT_PAGE_SIZE;
 
 export const PRODUCT_LIST_COLUMNS = `
   p.*,
@@ -648,27 +654,33 @@ export async function getSiteContact(): Promise<SiteContact> {
   return readSiteContact(siteId);
 }
 
+export async function getProductListSettings(): Promise<ProductListSettings> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("settings", siteTag(siteId, "settings"));
+
+  return readProductListSettings(siteId);
+}
+
 export function getVatRate(): number {
   return parseVatRate(getSetting(VAT_RATE_SETTING_KEY));
 }
 
-export async function getAllProducts(
-  options: { page?: number; sort?: string } = {}
-): Promise<{
+export function queryAllProducts(
+  siteId: number,
+  options: { page?: number; sort?: string; pageSize?: number } = {}
+): {
   items: ProductListItem[];
   total: number;
   page: number;
   pageSize: number;
-}> {
-  "use cache";
-  const siteId = await getCurrentSiteId();
+} {
   const affixSettings = getProductAffixSettings(siteId);
-  cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
-
   const page = normalizePage(options.page);
+  const pageSize = normalizeProductPageSize(options.pageSize);
   const orderBy = SORT_OPTIONS[normalizeSort(options.sort)];
-  const offset = (page - 1) * PAGE_SIZE;
+  const offset = (page - 1) * pageSize;
   const where = `p.active = 1 AND ${siteVisibleWhere(siteId, "p")}`;
 
   const totalRow = db
@@ -683,14 +695,30 @@ export async function getAllProducts(
        ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`
     )
-    .all(PAGE_SIZE, offset) as Record<string, unknown>[];
+    .all(pageSize, offset) as Record<string, unknown>[];
 
   return {
     items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
   };
+}
+
+export async function getAllProducts(
+  options: { page?: number; sort?: string; pageSize?: number } = {}
+): Promise<{
+  items: ProductListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
+
+  return queryAllProducts(siteId, options);
 }
 
 export async function getCategoryBySlug(slug: string): Promise<{
@@ -738,21 +766,17 @@ export async function getCategoryBySlug(slug: string): Promise<{
   return { category, parent, children };
 }
 
-export async function getProductsByCategorySlug(
+export function queryProductsByCategorySlug(
+  siteId: number,
   slug: string,
-  options: { page?: number; sort?: string } = {}
-): Promise<{
+  options: { page?: number; sort?: string; pageSize?: number } = {}
+): {
   items: ProductListItem[];
   total: number;
   page: number;
   pageSize: number;
-} | null> {
-  "use cache";
-  const siteId = await getCurrentSiteId();
+} | null {
   const affixSettings = getProductAffixSettings(siteId);
-  cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
-
   const category = db
     .prepare("SELECT * FROM categories WHERE slug = ? AND active = 1")
     .get(slug) as Category | undefined;
@@ -766,7 +790,8 @@ export async function getProductsByCategorySlug(
 
   const sort = normalizeSort(options.sort);
   const page = normalizePage(options.page);
-  const offset = (page - 1) * PAGE_SIZE;
+  const pageSize = normalizeProductPageSize(options.pageSize);
+  const offset = (page - 1) * pageSize;
 
   const totalRow = db
     .prepare(
@@ -785,14 +810,31 @@ export async function getProductsByCategorySlug(
        ORDER BY ${SORT_OPTIONS[sort]}
        LIMIT ? OFFSET ?`
     )
-    .all(...categoryIds, PAGE_SIZE, offset) as Record<string, unknown>[];
+    .all(...categoryIds, pageSize, offset) as Record<string, unknown>[];
 
   return {
     items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
   };
+}
+
+export async function getProductsByCategorySlug(
+  slug: string,
+  options: { page?: number; sort?: string; pageSize?: number } = {}
+): Promise<{
+  items: ProductListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+} | null> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
+
+  return queryProductsByCategorySlug(siteId, slug, options);
 }
 
 export async function getProductBySlug(slug: string): Promise<{
@@ -1030,30 +1072,28 @@ export async function getProductsByCategory(
   return rows.map((row) => mapProductListRow(row, affixSettings));
 }
 
-export async function searchProducts(
+export function querySearchProducts(
+  siteId: number,
   query: string,
-  options: { page?: number } = {}
-): Promise<{
+  options: { page?: number; pageSize?: number } = {}
+): {
   items: ProductListItem[];
   total: number;
   page: number;
   pageSize: number;
-}> {
-  "use cache";
-  const siteId = await getCurrentSiteId();
+} {
   const affixSettings = getProductAffixSettings(siteId);
-  cacheLife("hours");
-  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
+  const page = normalizePage(options.page);
+  const pageSize = normalizeProductPageSize(options.pageSize);
 
   const trimmed = normalizeSearchQuery(query);
   if (trimmed.length < 2) {
-    return { items: [], total: 0, page: 1, pageSize: PAGE_SIZE };
+    return { items: [], total: 0, page, pageSize };
   }
 
   const pattern = toLikePattern(trimmed);
   const searchParams = productSearchParams(pattern, affixSettings, true);
-  const page = normalizePage(options.page);
-  const offset = (page - 1) * PAGE_SIZE;
+  const offset = (page - 1) * pageSize;
   const where = productSearchWhere(siteId, true);
 
   const totalRow = db
@@ -1070,7 +1110,7 @@ export async function searchProducts(
        ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC
        LIMIT ? OFFSET ?`
     )
-    .all(...searchParams, PAGE_SIZE, offset) as Record<
+    .all(...searchParams, pageSize, offset) as Record<
     string,
     unknown
   >[];
@@ -1079,8 +1119,25 @@ export async function searchProducts(
     items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
   };
+}
+
+export async function searchProducts(
+  query: string,
+  options: { page?: number; pageSize?: number } = {}
+): Promise<{
+  items: ProductListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("catalog", siteTag(siteId, "catalog"), siteTag(siteId, "settings"));
+
+  return querySearchProducts(siteId, query, options);
 }
 
 export async function searchTypeahead(
@@ -1286,28 +1343,18 @@ export async function getCollectionBySlug(
   return row ?? null;
 }
 
-export async function getCollectionProductsBySlug(
+export function queryCollectionProductsBySlug(
+  siteId: number,
   slug: string,
-  options: { page?: number } = {}
-): Promise<{
+  options: { page?: number; pageSize?: number } = {}
+): {
   collection: Collection;
   items: ProductListItem[];
   total: number;
   page: number;
   pageSize: number;
-} | null> {
-  "use cache";
-  const siteId = await getCurrentSiteId();
+} | null {
   const affixSettings = getProductAffixSettings(siteId);
-  cacheLife("hours");
-  cacheTag(
-    "collections",
-    "catalog",
-    siteTag(siteId, "collections"),
-    siteTag(siteId, "catalog"),
-    siteTag(siteId, "settings")
-  );
-
   const collection = db
     .prepare(
       "SELECT * FROM collections WHERE site_id = ? AND slug = ? AND active = 1"
@@ -1316,7 +1363,8 @@ export async function getCollectionProductsBySlug(
   if (!collection) return null;
 
   const page = normalizePage(options.page);
-  const offset = (page - 1) * PAGE_SIZE;
+  const pageSize = normalizeProductPageSize(options.pageSize);
+  const offset = (page - 1) * pageSize;
   const membersCte = collectionMembersCte(
     collection.include_children === 1,
     siteId
@@ -1341,7 +1389,7 @@ export async function getCollectionProductsBySlug(
       collection.id,
       collection.id,
       collection.id,
-      PAGE_SIZE,
+      pageSize,
       offset
     ) as Record<string, unknown>[];
 
@@ -1350,8 +1398,32 @@ export async function getCollectionProductsBySlug(
     items: rows.map((row) => mapProductListRow(row, affixSettings)),
     total: totalRow.total,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
   };
+}
+
+export async function getCollectionProductsBySlug(
+  slug: string,
+  options: { page?: number; pageSize?: number } = {}
+): Promise<{
+  collection: Collection;
+  items: ProductListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+} | null> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag(
+    "collections",
+    "catalog",
+    siteTag(siteId, "collections"),
+    siteTag(siteId, "catalog"),
+    siteTag(siteId, "settings")
+  );
+
+  return queryCollectionProductsBySlug(siteId, slug, options);
 }
 
 export async function getCollectionWidgetProducts(

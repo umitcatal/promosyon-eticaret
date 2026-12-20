@@ -5,6 +5,19 @@ import { PriceLabel } from "@/components/catalog/price-label";
 import type { ProductListItem } from "@/lib/types";
 
 const DEFAULT_IMAGE_SIZES = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw";
+const FIVE_COL_IMAGE_SIZES = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw";
+
+export type GridColumns = 4 | 5;
+
+export function productGridClasses(columns: GridColumns): string {
+  return columns === 5
+    ? "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
+    : "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4";
+}
+
+export function productGridSizes(columns: GridColumns): string {
+  return columns === 5 ? FIVE_COL_IMAGE_SIZES : DEFAULT_IMAGE_SIZES;
+}
 
 export function ProductCard({
   product,
@@ -59,9 +72,11 @@ export function ProductCard({
 }
 
 export function ProductGrid({
+  columns = 4,
   emptyMessage = "Bu kategoride gösterilecek ürün bulunamadı.",
   products,
 }: {
+  columns?: GridColumns;
   emptyMessage?: string;
   products: ProductListItem[];
 }) {
@@ -74,9 +89,13 @@ export function ProductGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+    <div className={productGridClasses(columns)}>
       {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+        <ProductCard
+          key={product.id}
+          product={product}
+          sizes={productGridSizes(columns)}
+        />
       ))}
     </div>
   );

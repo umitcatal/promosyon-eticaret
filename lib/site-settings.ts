@@ -5,6 +5,12 @@ import {
   PRODUCT_AFFIX_SETTING_KEY,
   type ProductAffixSettings,
 } from "./product-affix";
+import {
+  DEFAULT_PRODUCT_LIST_SETTINGS,
+  normalizeProductListSettings,
+  PRODUCT_LIST_SETTINGS_KEY,
+  type ProductListSettings,
+} from "./product-list-settings";
 
 export type SiteRow = {
   id: number;
@@ -123,6 +129,17 @@ export function getProductAffixSettings(siteId: number): ProductAffixSettings {
     );
   } catch {
     return DEFAULT_PRODUCT_AFFIX_SETTINGS;
+  }
+}
+
+export function readProductListSettings(siteId: number): ProductListSettings {
+  const raw = getSiteSetting(siteId, PRODUCT_LIST_SETTINGS_KEY);
+  if (!raw) return { ...DEFAULT_PRODUCT_LIST_SETTINGS };
+
+  try {
+    return normalizeProductListSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_PRODUCT_LIST_SETTINGS };
   }
 }
 

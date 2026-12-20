@@ -1,17 +1,22 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import {
   Breadcrumb,
   CatalogHeading,
   type Crumb,
 } from "@/components/catalog/catalog-chrome";
+import { GridColumnsToggle } from "@/components/catalog/grid-columns-toggle";
+import { InfiniteProductGrid } from "@/components/catalog/infinite-product-grid";
 import { Pagination } from "@/components/catalog/pagination";
-import { ProductGrid } from "@/components/catalog/product-card";
+import { ProductGrid, type GridColumns } from "@/components/catalog/product-card";
 import {
   getCollectionBySlug,
   getCollectionProductsBySlug,
+  getProductListSettings,
 } from "@/lib/queries";
+import { PRODUCT_GRID_COLS_COOKIE } from "@/lib/product-list-settings";
 import { isSafeSlug, openGraphBase } from "@/lib/seo";
 import { getCurrentSiteId } from "@/lib/site-context";
 import { getSiteIdentity } from "@/lib/site-settings";
@@ -98,15 +103,31 @@ async function CollectionContent({
   slug: string;
 }) {
   const query = await searchParams;
-  const page = Number(query.sayfa ?? "1") || 1;
-  const data = await getCollectionProductsBySlug(slug, { page });
+  const settings = await getProductListSettings();
+  const page =
+    settings.mode === "infinite"
+      ? 1
+      : Number(query.sayfa ?? "1") || 1;
+  const cookieStore = await cookies();
+  const columns: GridColumns =
+    cookieStore.get(PRODUCT_GRID_COLS_COOKIE)?.value === "5" ? 5 : 4;
+  const data = await getCollectionProductsBySlug(slug, {
+    page,
+    pageSize: settings.pageSize,
+  });
   if (!data) notFound();
+  const infinite = settings.mode === "infinite";
 
   return (
     <div>
       <CatalogHeading
+        aside={<GridColumnsToggle columns={columns} />}
         eyebrow="Koleksiyon"
-        meta={`${data.total} ürün · sayfa ${String(data.page).padStart(2, "0")}`}
+        meta={
+          infinite
+            ? `${data.total} ürün`
+            : `${data.total} ürün · sayfa ${String(data.page).padStart(2, "0")}`
+        }
         title={data.collection.name}
       />
 
@@ -117,18 +138,34 @@ async function CollectionContent({
       ) : null}
 
       <div className="mt-8">
-        <ProductGrid
-          emptyMessage="Bu koleksiyonda henüz ürün yok."
-          products={data.items}
-        />
+        {infinite ? (
+          <InfiniteProductGrid
+            columns={columns}
+            emptyMessage="Bu koleksiyonda henüz ürün yok."
+            initialProducts={data.items}
+            key={`collection-${slug}`}
+            list="collection"
+            pageSize={settings.pageSize}
+            slug={slug}
+            total={data.total}
+          />
+        ) : (
+          <ProductGrid
+            columns={columns}
+            emptyMessage="Bu koleksiyonda henüz ürün yok."
+            products={data.items}
+          />
+        )}
       </div>
 
-      <Pagination
-        basePath={`/koleksiyon/${slug}`}
-        page={data.page}
-        pageSize={data.pageSize}
-        total={data.total}
-      />
+      {!infinite ? (
+        <Pagination
+          basePath={`/koleksiyon/${slug}`}
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total}
+        />
+      ) : null}
     </div>
   );
 }
