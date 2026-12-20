@@ -1137,12 +1137,13 @@ export async function saveProductListSettingsAction(
   updateTag("settings");
   updateTag(siteTag(siteId, "settings"));
 
+  const siteName = getSiteIdentity(siteId).siteName;
   return {
     ok: true,
     message:
       mode === "infinite"
-        ? `Sonsuz kaydırma etkinleştirildi; her yüklemede ${pageSize} ürün gösterilecek.`
-        : `Sayfalama etkinleştirildi; her sayfada ${pageSize} ürün gösterilecek.`,
+        ? `Sonsuz kaydırma etkinleştirildi; ${siteName} sitesinde her yüklemede ${pageSize} ürün gösterilecek.`
+        : `Sayfalama etkinleştirildi; ${siteName} sitesinde her sayfada ${pageSize} ürün gösterilecek.`,
     nonce: crypto.randomUUID(),
   };
 }
