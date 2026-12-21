@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   SyncCatalogButton,
   SyncPricesButton,
+  SyncStockButton,
 } from "@/components/admin/sync-buttons";
 import { db, getSetting } from "@/lib/db";
 import { formatDateTime } from "@/lib/format";
@@ -101,10 +102,13 @@ export default async function AdminDashboardPage() {
           Ürün, kategori, görsel ve fiyatları kaynak XML&apos;den günceller.
           API&apos;ye ulaşılamazsa data/xml/urunler.xml dosyasını kullanır.
           Gizlilik ayarları korunur; XML&apos;de fiyat yoksa mevcut fiyatlar
-          değişmez.
+          değişmez. &quot;Sadece Stokları Güncelle&quot; yalnızca XML
+          ürünlerinin stoklarını günceller; fiyatlara ve diğer alanlara
+          dokunmaz.
         </p>
         <div className="mt-4 flex flex-wrap items-start gap-4">
           <SyncCatalogButton />
+          <SyncStockButton />
           <SyncPricesButton />
         </div>
         <div className="mt-5 border-t border-zinc-100 pt-4 text-sm text-zinc-600">

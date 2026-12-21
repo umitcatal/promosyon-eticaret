@@ -155,7 +155,11 @@ mevcut fiyata dokunulmaz. Gizlilik ayarları korunur; kaynaktan kalkan
 Ayrıca her senkronda:
 
 - **Stok**: `stokmiktar` varyant bazlı `variants.stock`'a yazılır; 0 ise
-  sitede "Tükendi" gösterilir ve sepete ekleme kapatılır.
+  sitede "Tükendi" gösterilir ve sepete ekleme kapatılır. Yalnızca stokları
+  güncellemek için Admin > Genel Bakış ekranındaki **"Sadece Stokları
+  Güncelle"** butonu kullanılabilir; bu işlem `source='xml'` ürün ve
+  varyantların yalnızca `stock` alanını yazar, fiyatlara ve diğer alanlara
+  dokunmaz, XML'de `stokmiktar` yoksa mevcut stoğu korur.
 - **Baskı fiyatları**: `urunbaskifiyatlari` HTML'i `products.baski_fiyatlari`'na
   yazılır ve ürün detay sayfasında kart olarak gösterilir.
 - **Kategori görselleri**: Her kategorinin ilk ürün görseli XML'den alınıp

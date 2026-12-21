@@ -60,7 +60,7 @@ import {
   QUOTE_EMAIL_SETTING_KEY,
   QUOTE_PHONE_SETTING_KEY,
 } from "@/lib/quote-contact";
-import { syncCatalog } from "@/lib/sync";
+import { syncCatalog, syncStock } from "@/lib/sync";
 import {
   DEFAULT_SEARCH_HINTS,
   SEARCH_PLACEHOLDER_SETTING_KEY,
@@ -163,6 +163,28 @@ export async function syncCatalogAction(): Promise<AdminActionState> {
     return {
       ok: true,
       message: `${sourceLabel}: ${result.products} ürün, ${result.variants} varyant${priceLabel}${codeLabel}${imageLabel} güncellendi (${(result.durationMs / 1000).toFixed(1)} sn).`,
+    };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}
+
+export async function syncStockAction(): Promise<AdminActionState> {
+  await requireAdmin();
+  try {
+    const result = await syncStock();
+    updateTag("catalog");
+    const sourceLabel =
+      result.source === "api"
+        ? `API'den çekildi ve "${result.xmlPath}" dosyasına yazıldı`
+        : `API'ye ulaşılamadı, "${result.xmlPath}" dosyası kullanıldı`;
+    const missingLabel =
+      result.missingStock > 0
+        ? `, ${result.missingStock} varyantta XML'de stok bilgisi yok`
+        : "";
+    return {
+      ok: true,
+      message: `${sourceLabel}: ${result.updated} varyantın stoğu güncellendi${missingLabel} (${(result.durationMs / 1000).toFixed(1)} sn).`,
     };
   } catch (error) {
     return { error: (error as Error).message };

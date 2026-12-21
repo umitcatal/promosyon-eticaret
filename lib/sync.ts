@@ -380,3 +380,71 @@ export async function syncCatalog(): Promise<SyncResult> {
   setSetting("last_sync_result", JSON.stringify(fullResult));
   return fullResult;
 }
+
+export type StockSyncResult = {
+  updated: number;
+  unchanged: number;
+  missingStock: number;
+  notFound: number;
+  products: number;
+  variants: number;
+  source: XmlSource;
+  xmlPath: string;
+  durationMs: number;
+};
+
+export async function syncStock(): Promise<StockSyncResult> {
+  const startedAt = Date.now();
+  const loaded = await loadCatalogXml();
+  const source = parseCatalogXml(loaded.xml);
+  const prepared = prepareRecords(source);
+
+  const readStock = db.prepare(
+    `SELECT v.stock FROM variants v
+     JOIN products p ON p.id = v.product_id
+     WHERE v.id = ? AND v.source = 'xml' AND p.source = 'xml'`
+  );
+  const updateStock = db.prepare(
+    `UPDATE variants SET stock = ?
+     WHERE id = ? AND source = 'xml'
+       AND product_id IN (SELECT id FROM products WHERE source = 'xml')`
+  );
+
+  const run = db.transaction(() => {
+    let updated = 0;
+    let unchanged = 0;
+    let missingStock = 0;
+    let notFound = 0;
+
+    for (const variant of prepared) {
+      if (variant.stock === null) {
+        missingStock += 1;
+        continue;
+      }
+      const existing = readStock.get(variant.variantId) as
+        | { stock: number | null }
+        | undefined;
+      if (!existing) {
+        notFound += 1;
+        continue;
+      }
+      if (existing.stock === variant.stock) {
+        unchanged += 1;
+        continue;
+      }
+      updated += updateStock.run(variant.stock, variant.variantId).changes;
+    }
+
+    return { updated, unchanged, missingStock, notFound };
+  });
+
+  const counts = run();
+  return {
+    ...counts,
+    products: new Set(prepared.map((item) => item.productId)).size,
+    variants: prepared.length,
+    source: loaded.source,
+    xmlPath: loaded.path,
+    durationMs: Date.now() - startedAt,
+  };
+}
