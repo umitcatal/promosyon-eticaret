@@ -81,7 +81,7 @@ export function SearchPlaceholderForm({
         </p>
         <div className="mt-2 flex items-center gap-2 rounded-sm border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-400">
           <Search aria-hidden="true" className="size-4 shrink-0 text-zinc-400" />
-          <span className="truncate">{previewText}</span>
+          <span className="min-h-5 flex-1 truncate leading-5">{previewText}</span>
         </div>
         <p className="mt-2 text-xs text-zinc-500">
           Animasyon kapalıyken arama kutusunda &quot;Ürün, kategori veya kod
