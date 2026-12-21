@@ -68,6 +68,7 @@ import {
 } from "@/lib/search-placeholder";
 import { siteTag } from "@/lib/cache-tags";
 import { getAdminSiteId } from "@/lib/site-request";
+import { upsertProductNote } from "@/lib/catalog-store";
 import { slugify } from "@/lib/slug";
 import {
   LOGO_WIDTH_FOOTER_KEY,
@@ -129,6 +130,15 @@ function parseTriState(raw: FormDataEntryValue | null): boolean | null {
   const value = String(raw ?? "").trim();
   if (value === "") return null;
   return value === "on";
+}
+
+function saveCatalogNote(formData: FormData, siteId: number, productId: number): void {
+  if (!formData.has("catalogNote")) return;
+  upsertProductNote(
+    siteId,
+    productId,
+    String(formData.get("catalogNote") ?? "")
+  );
 }
 
 export async function syncCatalogAction(): Promise<AdminActionState> {
@@ -248,6 +258,7 @@ export async function updateProductAction(
         product.description
       );
       saveProductSeoOverride(siteId, productId, seo, canonicalSeo);
+      saveCatalogNote(formData, siteId, productId);
       if (siteVisibilitySubmitted) {
         saveProductSiteVisibility(
           siteId,
@@ -423,6 +434,7 @@ async function updateManualProduct({
         canonicalDescription
       );
       saveProductSeoOverride(siteId, productId, seo, canonicalSeo);
+      saveCatalogNote(formData, siteId, productId);
       if (saveSiteVisibility) {
         saveProductSiteVisibility(
           siteId,

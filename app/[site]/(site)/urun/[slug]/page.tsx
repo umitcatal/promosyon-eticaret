@@ -235,6 +235,7 @@ async function ProductContent({
           }
           productImages={productImages}
           productName={product.name}
+          productUrl={shareUrl}
           quoteChannels={{
             email: quoteContact.email,
             phone: quoteContact.phone,

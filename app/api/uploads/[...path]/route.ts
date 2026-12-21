@@ -1,6 +1,7 @@
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { UPLOAD_ROOT } from "@/lib/uploads";
+import { getCatalogByUuid, verifyCatalogToken } from "@/lib/catalog-store";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".avif": "image/avif",
@@ -17,6 +18,14 @@ const CATALOG_FILE = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a
 
 type Context = { params: Promise<{ path: string[] }> };
 
+function catalogTokenExpired(expiresAt: string | null): boolean {
+  if (!expiresAt) return false;
+  const date = new Date(
+    expiresAt.includes("T") ? expiresAt : `${expiresAt.replace(" ", "T")}Z`
+  );
+  return Number.isNaN(date.getTime()) || date.getTime() <= Date.now();
+}
+
 async function serve(request: Request, { params }: Context) {
   const { path: segments } = await params;
   if (!segments.length || !segments.every((s) => SEGMENT_PATTERN.test(s))) {
@@ -28,6 +37,25 @@ async function serve(request: Request, { params }: Context) {
   if (!contentType || (isPdf && (segments.length !== 2 || segments[0] !== "catalogs" || !CATALOG_FILE.test(segments[1])))) {
     return new Response("Bulunamadı", { status: 404 });
   }
+
+  const catalogRow = isPdf
+    ? getCatalogByUuid(segments[1].replace(/\.pdf$/, ""))
+    : null;
+  if (isPdf && catalogRow) {
+    if (catalogRow.access_policy === "token") {
+      const token = request.url
+        ? new URL(request.url).searchParams.get("token")
+        : null;
+      const expired = catalogTokenExpired(catalogRow.token_expires_at);
+      if (!verifyCatalogToken(catalogRow, token)) {
+        return new Response(
+          expired ? "Bağlantının süresi doldu." : "Bu kataloğa erişim izniniz yok.",
+          { status: expired ? 410 : 403 }
+        );
+      }
+    }
+  }
+
   const file = await open(filePath, "r").catch(() => null);
   if (!file) return new Response("Bulunamadı", { status: 404 });
   const info = await stat(filePath).catch(() => null);
@@ -36,10 +64,16 @@ async function serve(request: Request, { params }: Context) {
     return new Response("Bulunamadı", { status: 404 });
   }
   const headers = new Headers({
-    "Cache-Control": "public, max-age=31536000, immutable",
     "Content-Type": contentType,
     "X-Content-Type-Options": "nosniff",
   });
+  if (catalogRow) {
+    headers.set("Cache-Control", "private, max-age=3600");
+    headers.set("X-Robots-Tag", "noindex");
+    headers.set("Referrer-Policy", "no-referrer");
+  } else {
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  }
   if (isPdf) {
     headers.set("Accept-Ranges", "bytes");
     headers.set("Content-Disposition", 'inline; filename="catalog.pdf"');

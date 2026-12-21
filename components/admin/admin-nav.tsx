@@ -12,6 +12,7 @@ const NAV = [
   { href: "/admin/kategoriler", label: "Kategoriler" },
   { href: "/admin/indirimler", label: "İndirim & Kâr" },
   { href: "/admin/min-siparis", label: "Min. Sipariş" },
+  { href: "/admin/katalog", label: "Katalog" },
   { href: "/admin/koleksiyonlar", label: "Koleksiyonlar" },
   { href: "/admin/referanslar", label: "Referanslar" },
   { href: "/admin/menu", label: "Menü" },

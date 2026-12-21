@@ -4,6 +4,7 @@ export const QUOTE_PHONE_HOURS = "09:00 - 18:00";
 
 export type QuoteRequest = {
   productName: string;
+  productUrl: string | null;
   variantName: string | null;
   quantity: number;
   categoryName: string | null;
@@ -32,6 +33,9 @@ export function buildQuoteMessage(
   lines.push(`${bold("Miktar:")} ${request.quantity} adet`);
   if (request.categoryName) {
     lines.push(`${bold("Kategori:")} ${request.categoryName}`);
+  }
+  if (request.productUrl) {
+    lines.push(`${bold("Ürün Linki:")} ${request.productUrl}`);
   }
 
   lines.push("", "Bu ürün için toptan fiyat teklifi almak istiyorum.");

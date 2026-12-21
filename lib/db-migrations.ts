@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 10;
+const MIGRATION_VERSION = 11;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -623,6 +623,38 @@ function createMinQuantityTables(db: Db): void {
   `);
 }
 
+function createCatalogTables(db: Db): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS catalogs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      uuid TEXT NOT NULL UNIQUE,
+      title TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      config_json TEXT NOT NULL DEFAULT '{}',
+      scope_summary TEXT NOT NULL DEFAULT '',
+      version INTEGER NOT NULL DEFAULT 0,
+      file_size INTEGER,
+      access_policy TEXT NOT NULL DEFAULT 'public',
+      token_hash TEXT,
+      token_expires_at TEXT,
+      last_error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_catalogs_site ON catalogs(site_id, updated_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_catalogs_uuid ON catalogs(uuid);
+
+    CREATE TABLE IF NOT EXISTS product_notes (
+      site_id INTEGER NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (site_id, product_id)
+    );
+  `);
+}
+
 function createShippingTables(db: Db): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS shipping_companies (
@@ -722,6 +754,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 10) {
       createMinQuantityTables(db);
+    }
+    if (version < 11) {
+      createCatalogTables(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 

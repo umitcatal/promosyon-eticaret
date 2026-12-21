@@ -9,6 +9,7 @@ import { getProductSiteVisibility } from "@/lib/product-visibility";
 import { resolveProductSeo } from "@/lib/product-seo";
 import { fetchAdminCategoryOptions } from "@/lib/queries";
 import { getAdminSiteId } from "@/lib/site-request";
+import { getProductNote } from "@/lib/catalog-store";
 
 export const instant = false;
 
@@ -79,6 +80,7 @@ export default async function AdminProductEditPage({
     .all(productId) as VariantRow[];
 
   const categories = fetchAdminCategoryOptions();
+  const catalogNote = getProductNote(siteId, productId);
 
   const category = product.category_id
     ? (db
@@ -151,6 +153,7 @@ export default async function AdminProductEditPage({
           meta_title: seo.meta_title,
           meta_description: seo.meta_description,
           images: parseImages(product.images),
+          catalogNote,
         }}
         variants={variants.map((variant) => ({
           id: variant.id,

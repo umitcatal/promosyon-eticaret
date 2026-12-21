@@ -181,12 +181,14 @@ export function ProductDetail({
   categoryName,
   productName,
   productImages,
+  productUrl,
   quoteChannels,
   variants,
 }: {
   categoryName: string | null;
   productName: string;
   productImages: string[];
+  productUrl: string | null;
   quoteChannels: QuoteChannels;
   variants: ProductDetailVariant[];
 }) {
@@ -492,6 +494,7 @@ export function ProductDetail({
               request={{
                 categoryName,
                 productName,
+                productUrl,
                 quantity,
                 variantName: variantLabel,
               }}

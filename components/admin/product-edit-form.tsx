@@ -47,6 +47,7 @@ type ProductInput = {
   meta_title: string | null;
   meta_description: string | null;
   images: string[];
+  catalogNote: string;
 };
 
 export function ProductEditForm({
@@ -318,6 +319,23 @@ function ManualProductFields({
             </p>
           </div>
 
+          <div className="md:col-span-2">
+            <label className={labelClass} htmlFor="edit-product-catalog-note">
+              Katalog notu
+            </label>
+            <textarea
+              className={`${inputClass} min-h-20`}
+              defaultValue={product.catalogNote}
+              id="edit-product-catalog-note"
+              name="catalogNote"
+              placeholder="Örn: Üzerine logo baskı yapılabilir, özel üretim 2-3 hafta sürer..."
+            />
+            <p className="mt-1 text-xs leading-5 text-zinc-500">
+              Katalog Oluşturucu'da "Ürün notu" alanı açıkken bu metin ürün
+              kartında gösterilir. Yalnızca seçili markada saklanır.
+            </p>
+          </div>
+
           <div className="space-y-3 md:col-span-2">
             <div className="flex flex-wrap gap-6">
               <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
@@ -510,6 +528,23 @@ function XmlProductForm({
           Değiştirdiğiniz metin yalnızca seçili markada saklanır ve sonraki XML
           güncellemelerinden etkilenmez. Alanı boş bırakıp kaydederseniz
           beslemeden gelen ortak açıklama kullanılır.
+        </p>
+      </div>
+
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <label className={labelClass} htmlFor="xml-product-catalog-note">
+          Katalog notu
+        </label>
+        <textarea
+          className={`${inputClass} min-h-20`}
+          defaultValue={product.catalogNote}
+          id="xml-product-catalog-note"
+          name="catalogNote"
+          placeholder="Örn: Üzerine logo baskı yapılabilir, özel üretim 2-3 hafta sürer..."
+        />
+        <p className="mt-1 text-xs leading-5 text-zinc-500">
+          Katalog Oluşturucu'da "Ürün notu" alanı açıkken bu metin ürün
+          kartında gösterilir. Yalnızca seçili markada saklanır.
         </p>
       </div>
 

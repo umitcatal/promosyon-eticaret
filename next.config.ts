@@ -28,7 +28,14 @@ if (process.env.NODE_ENV === "production") {
 const nextConfig: NextConfig = {
   cacheComponents: true,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Katalog PDF'leri token parametreli paylaşıldığı için yönlendiren bilgisi sızmamalı.
+      {
+        source: "/uploads/catalogs/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+    ];
   },
   async rewrites() {
     return {
@@ -42,7 +49,19 @@ const nextConfig: NextConfig = {
       fallback: [],
     };
   },
-  serverExternalPackages: ["better-sqlite3", "sharp", "nodemailer"],
+  serverExternalPackages: [
+    "better-sqlite3",
+    "sharp",
+    "nodemailer",
+    // pdfmake zinciri dev'de Turbopack tarafından sanal URL'lerle paketlendiğinde
+    // unicode-properties `readFileSync(new URL('./data.trie', import.meta.url))` ile çöküyor.
+    "pdfmake",
+    "pdfkit",
+    "fontkit",
+    "unicode-properties",
+    "unicode-trie",
+    "tiny-inflate",
+  ],
   experimental: {
     globalNotFound: true,
     serverActions: {
