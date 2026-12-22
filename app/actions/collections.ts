@@ -8,7 +8,7 @@ import { siteTag } from "@/lib/cache-tags";
 import { db } from "@/lib/db";
 import { getAdminSiteId } from "@/lib/site-request";
 import { parseHomeWidgetConfig } from "@/lib/home-widgets";
-import { normalizeSearchQuery, toLikePattern } from "@/lib/search-fold";
+import { normalizeSearchQuery, toLikePatterns } from "@/lib/search-fold";
 import { slugify } from "@/lib/slug";
 import type { CollectionProductOption } from "@/lib/types";
 
@@ -297,18 +297,22 @@ export async function searchCollectionProductsAction(
   const normalized = normalizeSearchQuery(query);
   if (normalized.length < 2) return { items: [] };
 
-  const pattern = toLikePattern(normalized);
+  const patterns = toLikePatterns(normalized);
+  const targets = patterns
+    .map(
+      () =>
+        "(tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(p.code) LIKE ? ESCAPE '\\')"
+    )
+    .join(" AND ");
   const rows = db
     .prepare(
       `SELECT p.id, p.code, p.name, p.slug
        FROM products p
-       WHERE p.active = 1 AND p.is_hidden = 0 AND (
-         tr_fold(p.name) LIKE ? ESCAPE '\\' OR tr_fold(p.code) LIKE ? ESCAPE '\\'
-       )
+       WHERE p.active = 1 AND p.is_hidden = 0 AND (${targets})
        ORDER BY p.is_featured DESC, p.id DESC
        LIMIT 20`
     )
-    .all(pattern, pattern) as CollectionProductOption[];
+    .all(...patterns.flatMap((pattern) => [pattern, pattern])) as CollectionProductOption[];
 
   return { items: rows };
 }

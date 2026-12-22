@@ -11,7 +11,7 @@ import {
   isHomeWidgetType,
   parseHomeWidgetConfig,
 } from "./home-widgets";
-import { foldTr, normalizeSearchQuery, toLikePattern } from "./search-fold";
+import { foldTr, normalizeSearchQuery, toLikePatterns, toSearchTerms } from "./search-fold";
 import { resolveProductDescription } from "./product-descriptions";
 import { resolveProductSeo } from "./product-seo";
 import { readSearchPlaceholderSettings } from "./search-placeholder-settings";
@@ -134,19 +134,31 @@ const FORMATTED_PRODUCT_NAME_SQL = `${FORMATTED_PRODUCT_CODE_SQL} || CASE
   ELSE ' ' || p.name
 END`;
 
-function productSearchWhere(siteId: number, includeTags = false): string {
+function productSearchTargets(includeTags: boolean): string {
   const tagsClause = includeTags
     ? " OR tr_fold(p.tags) LIKE ? ESCAPE '\\'"
     : "";
-  return `p.active = 1 AND ${siteVisibleWhere(siteId, "p")} AND (
+  return `(
   tr_fold(p.name) LIKE ? ESCAPE '\\'
   OR tr_fold(${FORMATTED_PRODUCT_NAME_SQL}) LIKE ? ESCAPE '\\'
   OR tr_fold(${FORMATTED_PRODUCT_CODE_SQL}) LIKE ? ESCAPE '\\'${tagsClause}
 )`;
 }
 
+function productSearchWhere(
+  siteId: number,
+  patternCount: number,
+  includeTags = false
+): string {
+  // Every query word must match one of the targets (AND of per-word groups).
+  const targets = Array.from({ length: patternCount }, () =>
+    productSearchTargets(includeTags)
+  ).join(" AND ");
+  return `p.active = 1 AND ${siteVisibleWhere(siteId, "p")} AND (${targets})`;
+}
+
 function productSearchParams(
-  pattern: string,
+  patterns: string[],
   settings: ProductAffixSettings,
   includeTags = false
 ): string[] {
@@ -155,15 +167,17 @@ function productSearchParams(
     settings.affix,
     settings.affix,
   ];
-  // Param order must match the LIKE targets in productSearchWhere.
-  const params = [
-    pattern, // p.name
-    ...affixParams, // display-name expression (embedded formatted code)
-    pattern, // display name
-    ...affixParams, // formatted code
-    pattern, // formatted code
-  ];
-  return includeTags ? [...params, pattern] : params;
+  const params: string[] = [];
+  for (const pattern of patterns) {
+    // Param order must match the LIKE targets in productSearchWhere.
+    params.push(pattern); // p.name
+    params.push(...affixParams); // display-name expression (embedded formatted code)
+    params.push(pattern); // display name
+    params.push(...affixParams); // formatted code
+    params.push(pattern); // formatted code
+    if (includeTags) params.push(pattern); // tags
+  }
+  return params;
 }
 
 const SORT_OPTIONS: Record<string, string> = {
@@ -1091,10 +1105,10 @@ export function querySearchProducts(
     return { items: [], total: 0, page, pageSize };
   }
 
-  const pattern = toLikePattern(trimmed);
-  const searchParams = productSearchParams(pattern, affixSettings, true);
-  const offset = (page - 1) * pageSize;
-  const where = productSearchWhere(siteId, true);
+  const patterns = toLikePatterns(trimmed);
+  const searchParams = productSearchParams(patterns, affixSettings, true);
+  const offset = (page - 1) * PAGE_SIZE;
+  const where = productSearchWhere(siteId, patterns.length, true);
 
   const totalRow = db
     .prepare(
@@ -1151,8 +1165,9 @@ export async function searchTypeahead(
   }
 
   const affixSettings = getProductAffixSettings(siteId);
-  const pattern = toLikePattern(trimmed);
-  const searchParams = productSearchParams(pattern, affixSettings);
+  const patterns = toLikePatterns(trimmed);
+  const searchParams = productSearchParams(patterns, affixSettings);
+  const where = productSearchWhere(siteId, patterns.length);
   const productLimit = Math.min(
     Math.max(Math.floor(options.productLimit ?? 8), 1),
     12
@@ -1160,7 +1175,7 @@ export async function searchTypeahead(
 
   const totalRow = db
     .prepare(
-      `SELECT COUNT(*) AS total FROM products p WHERE ${productSearchWhere(siteId)}`
+      `SELECT COUNT(*) AS total FROM products p WHERE ${where}`
     )
     .get(...searchParams) as { total: number };
 
@@ -1168,7 +1183,7 @@ export async function searchTypeahead(
     .prepare(
       `SELECT ${SEARCH_PRODUCT_COLUMNS}
        FROM products p
-       WHERE ${productSearchWhere(siteId)}
+       WHERE ${where}
        ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC
        LIMIT ?`
     )
@@ -1191,7 +1206,7 @@ export async function searchTypeahead(
     parent_name: string | null;
   }[];
 
-  const needle = foldTr(trimmed);
+  const needles = toSearchTerms(trimmed);
   const categories: SearchCategoryItem[] = categoryRows
     .map((row) => {
       const override = overrideMap.get(row.id);
@@ -1205,9 +1220,12 @@ export async function searchTypeahead(
         parent_name: parentOverride?.name?.trim() || row.parent_name,
       };
     })
-    .filter((row) =>
-      foldTr(`${row.name} ${row.slug} ${row.parent_name ?? ""}`).includes(needle)
-    );
+    .filter((row) => {
+      const haystack = foldTr(
+        `${row.name} ${row.slug} ${row.parent_name ?? ""}`
+      );
+      return needles.every((needle) => haystack.includes(needle));
+    });
 
   return {
     query: trimmed,

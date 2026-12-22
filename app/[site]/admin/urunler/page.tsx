@@ -39,12 +39,17 @@ export default async function AdminProductsPage({
   const page = Number(params.sayfa ?? "1") || 1;
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
 
-  const pattern = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
-  const search = q
-    ? "(p.name LIKE ? ESCAPE '\\' OR p.code LIKE ? ESCAPE '\\')"
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+  const search = terms.length
+    ? terms
+        .map(() => "(p.name LIKE ? ESCAPE '\\' OR p.code LIKE ? ESCAPE '\\')")
+        .join(" AND ")
     : "1 = 1";
   const condition = `${search} AND p.deleted_at IS NULL`;
-  const filterParams = q ? [pattern, pattern] : [];
+  const filterParams = terms.flatMap((term) => {
+    const pattern = `%${term.replace(/[%_\\]/g, "\\$&")}%`;
+    return [pattern, pattern];
+  });
 
   const total = (
     db

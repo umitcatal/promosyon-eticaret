@@ -29,7 +29,17 @@ export function normalizeSearchQuery(raw: string | null | undefined): string {
   return Array.from(collapsed).slice(0, MAX_SEARCH_QUERY_LENGTH).join("");
 }
 
-export function toLikePattern(raw: string): string {
-  const folded = foldTr(normalizeSearchQuery(raw));
-  return `%${folded.replace(/[%_\\]/g, "\\$&")}%`;
+/** Splits a normalized query into folded terms, one per whitespace-separated word. */
+export function toSearchTerms(raw: string): string[] {
+  return normalizeSearchQuery(raw)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(foldTr);
+}
+
+/** One `%term%` LIKE pattern per query word. */
+export function toLikePatterns(raw: string): string[] {
+  return toSearchTerms(raw).map(
+    (term) => `%${term.replace(/[%_\\]/g, "\\$&")}%`
+  );
 }
