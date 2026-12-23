@@ -13,6 +13,11 @@ import {
   toggleSliderActiveAction,
 } from "@/app/actions/admin";
 import { inputClass, labelClass } from "@/components/ui/styles";
+import {
+  DEFAULT_SLIDER_EFFECT,
+  SLIDER_EFFECT_OPTIONS,
+  sliderEffectLabel,
+} from "@/lib/slider-effects";
 import type { SliderItem } from "@/lib/types";
 
 type OptimisticAction =
@@ -153,6 +158,23 @@ function NewSlideFields() {
             placeholder="/kategori/... veya https://..."
           />
         </div>
+        <div>
+          <label className={labelClass} htmlFor="new-effect">
+            Efekt
+          </label>
+          <select
+            className={inputClass}
+            defaultValue={DEFAULT_SLIDER_EFFECT}
+            id="new-effect"
+            name="effect"
+          >
+            {SLIDER_EFFECT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex items-end">
           <label className="flex items-center gap-2 pb-2.5 text-sm font-medium text-zinc-700">
             <input
@@ -235,13 +257,33 @@ function EditSlideForm({ slide }: { slide: SliderItem }) {
           Boş bırakılırsa mevcut görsel korunur.
         </p>
       </div>
-      <div className="sm:col-span-2">
-        <label className={labelClass}>Bağlantı</label>
+      <div>
+        <label className={labelClass} htmlFor={`link-${slide.id}`}>
+          Bağlantı
+        </label>
         <input
           className={inputClass}
           defaultValue={slide.link ?? ""}
+          id={`link-${slide.id}`}
           name="link"
         />
+      </div>
+      <div>
+        <label className={labelClass} htmlFor={`effect-${slide.id}`}>
+          Efekt
+        </label>
+        <select
+          className={inputClass}
+          defaultValue={slide.effect}
+          id={`effect-${slide.id}`}
+          name="effect"
+        >
+          {SLIDER_EFFECT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {state.error ? (
@@ -382,7 +424,8 @@ export function SliderManager({ slides }: { slides: SliderItem[] }) {
                   {`Slayt #${index + 1}`}
                 </p>
                 <p className="truncate text-xs text-zinc-500">
-                  {slide.link || "Bağlantı yok"}
+                  {slide.link || "Bağlantı yok"} •{" "}
+                  {sliderEffectLabel(slide.effect)}
                 </p>
               </div>
 

@@ -107,12 +107,20 @@ export type CategoryTreeItem = Category & {
   product_count: number;
 };
 
+export type SliderEffect =
+  | "zoom-in"
+  | "zoom-out"
+  | "pan-left"
+  | "pan-right"
+  | "none";
+
 export type SliderItem = {
   id: number;
   image_url: string;
   title: string | null;
   subtitle: string | null;
   link: string | null;
+  effect: SliderEffect;
   sort_order: number;
   active: number;
 };

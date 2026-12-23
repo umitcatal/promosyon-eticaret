@@ -55,6 +55,10 @@ import {
 } from "@/lib/product-input";
 import { normalizePhoneNumber } from "@/lib/quote";
 import {
+  DEFAULT_SLIDER_EFFECT,
+  isSliderEffect,
+} from "@/lib/slider-effects";
+import {
   CONTACT_ADDRESS_SETTING_KEY,
   CONTACT_LANDLINE_SETTING_KEY,
   QUOTE_EMAIL_SETTING_KEY,
@@ -834,6 +838,7 @@ export async function saveSliderAction(
   const title = String(formData.get("title") ?? "").trim() || null;
   const subtitle = String(formData.get("subtitle") ?? "").trim() || null;
   const link = String(formData.get("link") ?? "").trim() || null;
+  const rawEffect = formData.get("effect");
   const file = formData.get("image");
 
   try {
@@ -841,15 +846,21 @@ export async function saveSliderAction(
       id > 0
         ? (db
             .prepare(
-              "SELECT image_url, active FROM slider WHERE site_id = ? AND id = ?"
+              "SELECT image_url, active, effect FROM slider WHERE site_id = ? AND id = ?"
             )
             .get(siteId, id) as
-            | { image_url: string; active: number }
+            | { image_url: string; active: number; effect: string }
             | undefined)
         : undefined;
     if (id > 0 && !existing) {
       return { error: "Slider bulunamadı." };
     }
+
+    const effect = isSliderEffect(rawEffect)
+      ? rawEffect
+      : isSliderEffect(existing?.effect)
+        ? existing.effect
+        : DEFAULT_SLIDER_EFFECT;
 
     const active = formData.has("active")
       ? formData.get("active") === "on"
@@ -868,9 +879,9 @@ export async function saveSliderAction(
 
     if (id > 0) {
       db.prepare(
-        `UPDATE slider SET image_url = ?, title = ?, subtitle = ?, link = ?, active = ?
+        `UPDATE slider SET image_url = ?, title = ?, subtitle = ?, link = ?, effect = ?, active = ?
          WHERE id = ? AND site_id = ?`
-      ).run(imageUrl, title, subtitle, link, active, id, siteId);
+      ).run(imageUrl, title, subtitle, link, effect, active, id, siteId);
     } else {
       const { next } = db
         .prepare(
@@ -878,9 +889,9 @@ export async function saveSliderAction(
         )
         .get(siteId) as { next: number };
       db.prepare(
-        `INSERT INTO slider (site_id, image_url, title, subtitle, link, sort_order, active)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      ).run(siteId, imageUrl, title, subtitle, link, next, active);
+        `INSERT INTO slider (site_id, image_url, title, subtitle, link, effect, sort_order, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(siteId, imageUrl, title, subtitle, link, effect, next, active);
     }
 
     if (existing && hasNewImage && existing.image_url !== imageUrl) {

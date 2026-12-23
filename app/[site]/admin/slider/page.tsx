@@ -12,7 +12,7 @@ export const metadata = {
 export default async function AdminSliderPage() {
   const slides = db
     .prepare(
-      "SELECT id, image_url, title, subtitle, link, sort_order, active FROM slider WHERE site_id = ? ORDER BY sort_order, id"
+      "SELECT id, image_url, title, subtitle, link, effect, sort_order, active FROM slider WHERE site_id = ? ORDER BY sort_order, id"
     )
     .all(await getAdminSiteId()) as SliderItem[];
 

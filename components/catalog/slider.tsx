@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
+import { normalizeSliderEffect } from "@/lib/slider-effects";
+import type { SliderEffect } from "@/lib/types";
 
 export type Slide = {
   id: number;
@@ -11,9 +13,54 @@ export type Slide = {
   title: string | null;
   subtitle: string | null;
   link: string | null;
+  effect: SliderEffect;
 };
 
 const DWELL_MS = 6000;
+const RESET_SECONDS = 0.9;
+
+type EffectMotion = {
+  animate: { scale: number | number[]; x?: string | string[] };
+  className: string;
+};
+
+function effectMotion(
+  effect: SliderEffect,
+  isActive: boolean,
+  reducedMotion: boolean
+): EffectMotion {
+  if (reducedMotion || effect === "none") {
+    return { animate: { scale: 1 }, className: "absolute inset-0" };
+  }
+
+  switch (effect) {
+    case "zoom-out":
+      return {
+        animate: { scale: isActive ? [1.06, 1] : 1.06 },
+        className: "absolute inset-0 origin-left sm:origin-center",
+      };
+    case "pan-left":
+      return {
+        animate: isActive
+          ? { scale: [1.07, 1.07], x: ["1.5%", "-1.5%"] }
+          : { scale: 1, x: "0%" },
+        className: "absolute inset-0",
+      };
+    case "pan-right":
+      return {
+        animate: isActive
+          ? { scale: [1.07, 1.07], x: ["-1.5%", "1.5%"] }
+          : { scale: 1, x: "0%" },
+        className: "absolute inset-0",
+      };
+    case "zoom-in":
+    default:
+      return {
+        animate: { scale: isActive ? [1, 1.06] : 1 },
+        className: "absolute inset-0 origin-left sm:origin-center",
+      };
+  }
+}
 
 /* Banners are 2092x752 with the headline and its own CTA baked into the left
  * third, so the frame keeps the source ratio from `sm` up and anchors the crop
@@ -26,6 +73,7 @@ export function Slider({ slides }: { slides: Slide[] }) {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
   const [failedSlides, setFailedSlides] = useState<number[]>([]);
+  const reducedMotion = useReducedMotion() ?? false;
 
   const go = useCallback(
     (index: number) => {
@@ -62,14 +110,16 @@ export function Slider({ slides }: { slides: Slide[] }) {
           {slides.map((slide, index) => {
             const isActive = index === active;
             const failed = failedSlides.includes(slide.id);
+            const effect = normalizeSliderEffect(slide.effect);
+            const motionProps = effectMotion(effect, isActive, reducedMotion);
             const visual = failed ? (
               <div className="absolute inset-0 bg-[radial-gradient(120%_120%_at_15%_10%,#1b2a22_0%,#14130f_60%)]" />
             ) : (
               <motion.div
-                animate={{ scale: isActive ? [1, 1.06] : 1 }}
-                className="absolute inset-0 origin-left sm:origin-center"
+                animate={motionProps.animate}
+                className={motionProps.className}
                 transition={{
-                  duration: isActive ? DWELL_MS / 1000 : 0.9,
+                  duration: isActive ? DWELL_MS / 1000 : RESET_SECONDS,
                   ease: "linear",
                 }}
               >

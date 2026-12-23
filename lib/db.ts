@@ -143,6 +143,7 @@ db.exec(`
     title TEXT,
     subtitle TEXT,
     link TEXT,
+    effect TEXT NOT NULL DEFAULT 'zoom-in',
     sort_order INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1
   );

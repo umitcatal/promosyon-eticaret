@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 
-const MIGRATION_VERSION = 11;
+const MIGRATION_VERSION = 12;
 
 const SITE_SETTING_KEYS = [
   "logo_url",
@@ -678,6 +678,13 @@ function createShippingTables(db: Db): void {
   }
 }
 
+function addSliderEffectColumn(db: Db): void {
+  if (hasColumn(db, "slider", "effect")) return;
+  db.exec(
+    "ALTER TABLE slider ADD COLUMN effect TEXT NOT NULL DEFAULT 'zoom-in'"
+  );
+}
+
 function createIndexes(db: Db): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_pages_site ON pages(site_id, slug);
@@ -757,6 +764,9 @@ export function runMigrations(db: Db): void {
     }
     if (version < 11) {
       createCatalogTables(db);
+    }
+    if (version < 12) {
+      addSliderEffectColumn(db);
     }
     db.pragma(`user_version = ${MIGRATION_VERSION}`);
 
