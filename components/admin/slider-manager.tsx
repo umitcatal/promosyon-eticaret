@@ -15,8 +15,11 @@ import {
 import { inputClass, labelClass } from "@/components/ui/styles";
 import {
   DEFAULT_SLIDER_EFFECT,
+  DEFAULT_SLIDER_OVERLAY,
   SLIDER_EFFECT_OPTIONS,
+  SLIDER_OVERLAY_OPTIONS,
   sliderEffectLabel,
+  sliderOverlayLabel,
 } from "@/lib/slider-effects";
 import type { SliderItem } from "@/lib/types";
 
@@ -175,6 +178,23 @@ function NewSlideFields() {
             ))}
           </select>
         </div>
+        <div>
+          <label className={labelClass} htmlFor="new-overlay">
+            Görsel katman
+          </label>
+          <select
+            className={inputClass}
+            defaultValue={DEFAULT_SLIDER_OVERLAY}
+            id="new-overlay"
+            name="overlay"
+          >
+            {SLIDER_OVERLAY_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex items-end">
           <label className="flex items-center gap-2 pb-2.5 text-sm font-medium text-zinc-700">
             <input
@@ -279,6 +299,23 @@ function EditSlideForm({ slide }: { slide: SliderItem }) {
           name="effect"
         >
           {SLIDER_EFFECT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className={labelClass} htmlFor={`overlay-${slide.id}`}>
+          Görsel katman
+        </label>
+        <select
+          className={inputClass}
+          defaultValue={slide.overlay}
+          id={`overlay-${slide.id}`}
+          name="overlay"
+        >
+          {SLIDER_OVERLAY_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -426,6 +463,9 @@ export function SliderManager({ slides }: { slides: SliderItem[] }) {
                 <p className="truncate text-xs text-zinc-500">
                   {slide.link || "Bağlantı yok"} •{" "}
                   {sliderEffectLabel(slide.effect)}
+                  {slide.overlay !== "none"
+                    ? ` • ${sliderOverlayLabel(slide.overlay)}`
+                    : ""}
                 </p>
               </div>
 

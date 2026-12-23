@@ -37,6 +37,7 @@ import {
   getHomeCategoryTree,
   getNewProducts,
   getSliderItems,
+  getSliderSettings,
 } from "@/lib/queries";
 import { sanitizeRichText } from "@/lib/sanitize";
 import type {
@@ -105,12 +106,15 @@ function BannerCard({
 }
 
 async function SliderWidget() {
-  const slides = await getSliderItems();
+  const [slides, settings] = await Promise.all([
+    getSliderItems(),
+    getSliderSettings(),
+  ]);
 
   return (
     <section className="mx-auto w-full max-w-7xl px-4 pt-2">
       {slides.length > 0 ? (
-        <Slider slides={slides} />
+        <Slider settings={settings} slides={slides} />
       ) : (
         <HeroFallback />
       )}

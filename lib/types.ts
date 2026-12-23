@@ -112,7 +112,22 @@ export type SliderEffect =
   | "zoom-out"
   | "pan-left"
   | "pan-right"
+  | "diagonal-zoom"
+  | "rotate-zoom"
+  | "parallax"
+  | "hover-zoom"
   | "none";
+
+export type SliderOverlay = "none" | "vignette" | "gradient" | "grain";
+
+export type SliderTransition = "slide" | "fade" | "wipe" | "zoom";
+
+export type SliderSpeed = "slow" | "normal" | "fast";
+
+export type SliderSettings = {
+  transition: SliderTransition;
+  speed: SliderSpeed;
+};
 
 export type SliderItem = {
   id: number;
@@ -121,6 +136,7 @@ export type SliderItem = {
   subtitle: string | null;
   link: string | null;
   effect: SliderEffect;
+  overlay: SliderOverlay;
   sort_order: number;
   active: number;
 };

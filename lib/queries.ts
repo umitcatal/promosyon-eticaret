@@ -32,6 +32,7 @@ import {
   getSiteSetting,
   getSiteLogoWidths,
   readProductListSettings,
+  readSliderSettings,
 } from "./site-settings";
 import {
   formatProductIdentity,
@@ -60,6 +61,7 @@ import type {
   SearchProductItem,
   SearchTypeaheadResult,
   SliderItem,
+  SliderSettings,
   VariantRow,
 } from "./types";
 import { parseVatRate, VAT_RATE_SETTING_KEY } from "./vat";
@@ -1248,6 +1250,15 @@ export async function getSliderItems(): Promise<SliderItem[]> {
       "SELECT * FROM slider WHERE site_id = ? AND active = 1 ORDER BY sort_order, id LIMIT 8"
     )
     .all(siteId) as SliderItem[];
+}
+
+export async function getSliderSettings(): Promise<SliderSettings> {
+  "use cache";
+  const siteId = await getCurrentSiteId();
+  cacheLife("hours");
+  cacheTag("slider", siteTag(siteId, "slider"));
+
+  return readSliderSettings(siteId);
 }
 
 export function fetchHomeWidgets(

@@ -11,6 +11,12 @@ import {
   PRODUCT_LIST_SETTINGS_KEY,
   type ProductListSettings,
 } from "./product-list-settings";
+import {
+  DEFAULT_SLIDER_SETTINGS,
+  normalizeSliderSettings,
+  SLIDER_SETTINGS_KEY,
+} from "./slider-effects";
+import type { SliderSettings } from "./types";
 
 export type SiteRow = {
   id: number;
@@ -140,6 +146,17 @@ export function readProductListSettings(siteId: number): ProductListSettings {
     return normalizeProductListSettings(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_PRODUCT_LIST_SETTINGS };
+  }
+}
+
+export function readSliderSettings(siteId: number): SliderSettings {
+  const raw = getSiteSetting(siteId, SLIDER_SETTINGS_KEY);
+  if (!raw) return { ...DEFAULT_SLIDER_SETTINGS };
+
+  try {
+    return normalizeSliderSettings(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_SLIDER_SETTINGS };
   }
 }
 
