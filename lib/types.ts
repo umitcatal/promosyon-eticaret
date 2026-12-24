@@ -20,6 +20,7 @@ export type ProductRow = {
   tags: string | null;
   baski_fiyatlari: string | null;
   images: string;
+  primary_image: string | null;
   category_id: number | null;
   is_featured: number;
   is_hidden: number;

@@ -65,6 +65,7 @@ type ProductRow = {
   description: string | null;
   category_id: number | null;
   images: string;
+  primary_image: string | null;
 };
 
 type VariantRow = {
@@ -80,22 +81,29 @@ type VariantRow = {
 const MAX_PRODUCT_IMAGES = 4;
 
 function resolveProductImages(
+  primaryImage: string | null,
   ownImagesJson: string,
   variants: VariantRow[]
 ): string[] {
-  const own = parseImages(ownImagesJson);
-  if (own.length > 0) return own.slice(0, MAX_PRODUCT_IMAGES);
+  const images: string[] = [];
   const seen = new Set<string>();
-  const collected: string[] = [];
-  for (const variant of variants) {
-    for (const src of parseImages(variant.images)) {
-      if (seen.has(src)) continue;
-      seen.add(src);
-      collected.push(src);
-      if (collected.length >= MAX_PRODUCT_IMAGES) return collected;
-    }
+  const push = (raw: string | null | undefined) => {
+    const url = raw?.trim();
+    if (!url || seen.has(url) || images.length >= MAX_PRODUCT_IMAGES) return;
+    seen.add(url);
+    images.push(url);
+  };
+
+  push(primaryImage);
+  const own = parseImages(ownImagesJson);
+  if (own.length > 0) {
+    for (const src of own) push(src);
+    return images;
   }
-  return collected;
+  for (const variant of variants) {
+    for (const src of parseImages(variant.images)) push(src);
+  }
+  return images;
 }
 
 function loadCategories(): Map<number, CategoryInfo> {
@@ -148,7 +156,7 @@ export function loadCatalogSections(
 
   const rows = db
     .prepare(
-      `SELECT p.id, p.code, p.name, p.description, p.category_id, p.images
+      `SELECT p.id, p.code, p.name, p.description, p.category_id, p.images, p.primary_image
        FROM products p
        ${join}
        WHERE p.deleted_at IS NULL
@@ -208,7 +216,11 @@ export function loadCatalogSections(
       code: identity.code,
       name: identity.name,
       description,
-      images: resolveProductImages(row.images, variantRows),
+      images: resolveProductImages(
+        row.primary_image,
+        row.images,
+        variantRows
+      ),
       variants,
       minQuantity,
       note: notes.get(row.id) ?? "",
@@ -296,7 +308,7 @@ export function fetchCatalogProductOptions(
 ): CatalogProductOption[] {
   const rows = db
     .prepare(
-      `SELECT p.id, p.code, p.name,
+      `SELECT p.id, p.code, p.name, p.primary_image,
         CASE
           WHEN p.images IS NOT NULL AND p.images <> '[]' THEN p.images
           ELSE (SELECT v.images FROM variants v
@@ -313,7 +325,7 @@ export function fetchCatalogProductOptions(
          AND ${siteVisibleWhere(siteId, "p")}
        ORDER BY p.name COLLATE NOCASE`
     )
-    .all() as (Pick<ProductRow, "id" | "code" | "name"> & {
+    .all() as (Pick<ProductRow, "id" | "code" | "name" | "primary_image"> & {
       first_images: string | null;
       stock: number | null;
     })[];
@@ -322,6 +334,6 @@ export function fetchCatalogProductOptions(
     code: row.code,
     name: row.name,
     stock: row.stock,
-    image: firstImage(row.first_images),
+    image: row.primary_image?.trim() || firstImage(row.first_images),
   }));
 }

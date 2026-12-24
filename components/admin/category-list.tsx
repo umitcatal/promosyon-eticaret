@@ -198,6 +198,7 @@ export function AdminCategoryList({ rows }: { rows: CategoryAdminRow[] }) {
           <p className="text-sm text-zinc-500">
             Gösterilen {filtered.length} / {rows.length} kategori • Ana sayfadaki
             Ürün Grupları bölümünde gösterilecek kategorileri buradan seçin
+            (hiçbiri seçilmezse ana kategoriler gösterilir)
           </p>
         </div>
         <CategoryCreateDialog categories={categoryOptions} />

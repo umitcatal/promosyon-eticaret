@@ -1,5 +1,6 @@
 import { backfillCategoryImages } from "./category-images";
 import { db, setSetting } from "./db";
+import { parseImages } from "./format";
 import {
   reapplyDiscountsAfterSync,
   recomputeDiscountsForProductIds,
@@ -195,6 +196,12 @@ export async function syncCatalog(): Promise<SyncResult> {
   const readVariantPrice = db.prepare(
     "SELECT price FROM variants WHERE id = ?"
   );
+  const readProductPrimaryImage = db.prepare(
+    "SELECT primary_image, images FROM products WHERE id = ?"
+  );
+  const clearProductPrimaryImage = db.prepare(
+    "UPDATE products SET primary_image = NULL WHERE id = ?"
+  );
 
   const run = db.transaction((items: PreparedRecord[]) => {
     db.exec("DELETE FROM sync_seen_products");
@@ -329,6 +336,21 @@ export async function syncCatalog(): Promise<SyncResult> {
               oldPrice,
             });
           }
+        }
+      }
+
+      const primaryRow = readProductPrimaryImage.get(productId) as
+        | { primary_image: string | null; images: string | null }
+        | undefined;
+      const currentPrimary = primaryRow?.primary_image?.trim();
+      if (currentPrimary) {
+        const available = new Set<string>();
+        for (const variant of variants) {
+          for (const url of variant.images) available.add(url);
+        }
+        for (const url of parseImages(primaryRow?.images)) available.add(url);
+        if (!available.has(currentPrimary)) {
+          clearProductPrimaryImage.run(productId);
         }
       }
     }

@@ -215,7 +215,7 @@ export async function updateProductAction(
   const product = db
     .prepare(
       `SELECT id, source, description, meta_title, meta_description,
-              is_featured, is_hidden
+              is_featured, is_hidden, images
        FROM products WHERE id = ? AND deleted_at IS NULL`
     )
     .get(productId) as
@@ -227,6 +227,7 @@ export async function updateProductAction(
         meta_description: string | null;
         is_featured: number;
         is_hidden: number;
+        images: string | null;
       }
     | undefined;
   if (!product) {
@@ -271,8 +272,21 @@ export async function updateProductAction(
   }
 
   const variants = db
-    .prepare("SELECT id FROM variants WHERE product_id = ?")
-    .all(productId) as { id: number }[];
+    .prepare("SELECT id, images FROM variants WHERE product_id = ?")
+    .all(productId) as { id: number; images: string | null }[];
+
+  const primaryImageRaw = formData.get("primaryImage");
+  const primaryImage =
+    primaryImageRaw === null ? undefined : String(primaryImageRaw).trim() || null;
+  if (primaryImage) {
+    const availableImages = new Set<string>([
+      ...parseImages(product.images),
+      ...variants.flatMap((variant) => parseImages(variant.images)),
+    ]);
+    if (!availableImages.has(primaryImage)) {
+      return { error: "Seçilen ana görsel ürün görselleri arasında bulunamadı." };
+    }
+  }
 
   try {
     const run = db.transaction(() => {
@@ -281,6 +295,11 @@ export async function updateProductAction(
          SET is_featured = ?, is_hidden = ?, updated_at = datetime('now')
          WHERE id = ?`
       ).run(isFeatured, isHidden, productId);
+      if (primaryImage !== undefined) {
+        db.prepare(
+          "UPDATE products SET primary_image = ? WHERE id = ?"
+        ).run(primaryImage, productId);
+      }
 
       saveProductDescriptionOverride(
         siteId,
@@ -772,6 +791,7 @@ export async function updateCategoryBulkAction(
   formData: FormData
 ): Promise<AdminActionState> {
   await requireAdmin();
+  const siteId = await getAdminSiteId();
 
   const raw = formData.get("updates");
   if (typeof raw !== "string" || raw.trim() === "") {
@@ -825,6 +845,7 @@ export async function updateCategoryBulkAction(
   }
 
   updateTag("catalog");
+  updateTag(siteTag(siteId, "catalog"));
   return {
     ok: true,
     message: `${updates.length} kategori güncellendi.`,

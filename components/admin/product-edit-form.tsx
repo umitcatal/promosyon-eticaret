@@ -47,6 +47,7 @@ type ProductInput = {
   meta_title: string | null;
   meta_description: string | null;
   images: string[];
+  primaryImage: string | null;
   catalogNote: string;
 };
 
@@ -454,7 +455,12 @@ function XmlProductForm({
   const gallery = dedupeImages([
     ...product.images,
     ...variants.flatMap((variant) => variant.images),
-  ]).slice(0, 4);
+  ]);
+  const [primaryImage, setPrimaryImage] = useState(
+    product.primaryImage && gallery.includes(product.primaryImage)
+      ? product.primaryImage
+      : ""
+  );
 
   return (
     <form action={action} className="space-y-6">
@@ -489,29 +495,72 @@ function XmlProductForm({
             </dt>
             <dd className="text-zinc-700">/urun/{product.slug}</dd>
           </div>
-          {gallery.length > 0 ? (
-            <div className="md:col-span-2">
-              <dt className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Görseller
-              </dt>
-              <dd className="mt-2 flex flex-wrap gap-2">
-                {gallery.map((url) => (
-                  <span
-                    className="h-16 w-16 overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50"
-                    key={url}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      alt="Ürün görseli"
-                      className="h-full w-full object-cover"
-                      src={url}
-                    />
-                  </span>
-                ))}
-              </dd>
-            </div>
-          ) : null}
         </dl>
+      </div>
+
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-bold text-zinc-800">Ana görsel</p>
+            <p className="mt-1 text-xs leading-5 text-zinc-500">
+              Ürün listesinde ve ürün detayında ilk gösterilen görseldir. Seçim
+              yapılmazsa XML sırasındaki ilk görsel kullanılır.
+            </p>
+          </div>
+          <input name="primaryImage" type="hidden" value={primaryImage} />
+        </div>
+        {gallery.length > 0 ? (
+          <div className="mt-4 flex max-h-80 flex-wrap gap-3 overflow-y-auto pr-1">
+            <button
+              aria-pressed={primaryImage === ""}
+              className={`flex h-24 w-24 flex-col items-center justify-center rounded-lg border-2 border-dashed px-2 text-center text-xs font-semibold transition ${
+                primaryImage === ""
+                  ? "border-orange-500 bg-orange-50 text-orange-700"
+                  : "border-zinc-300 bg-white text-zinc-500 hover:border-zinc-400"
+              }`}
+              onClick={() => setPrimaryImage("")}
+              type="button"
+            >
+              Otomatik
+              <span className="mt-0.5 text-[10px] font-normal text-zinc-400">
+                XML sırası
+              </span>
+            </button>
+            {gallery.map((url) => {
+              const selected = primaryImage === url;
+              return (
+                <button
+                  aria-label="Ana görsel olarak seç"
+                  aria-pressed={selected}
+                  className={`relative h-24 w-24 overflow-hidden rounded-lg border-2 bg-white transition ${
+                    selected
+                      ? "border-orange-500 ring-2 ring-orange-500/25"
+                      : "border-zinc-200 hover:border-zinc-400"
+                  }`}
+                  key={url}
+                  onClick={() => setPrimaryImage(url)}
+                  type="button"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    alt="Ürün görseli"
+                    className="h-full w-full object-contain p-1"
+                    src={url}
+                  />
+                  {selected ? (
+                    <span className="absolute inset-x-0 bottom-0 bg-orange-600 py-0.5 text-center text-[10px] font-semibold text-white">
+                      Ana görsel
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-zinc-400">
+            Bu üründe görsel bulunmuyor.
+          </p>
+        )}
       </div>
 
       <div className="rounded-2xl border border-zinc-200 bg-white p-5">

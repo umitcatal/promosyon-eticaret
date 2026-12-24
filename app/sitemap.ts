@@ -34,6 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products = db
     .prepare(
       `SELECT p.slug, p.updated_at, p.images AS product_images,
+              p.primary_image AS primary_image,
               (SELECT v.images FROM variants v
                WHERE v.product_id = p.id AND v.active = 1 AND v.is_hidden = 0
                  AND v.images <> '[]'
@@ -45,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     slug: string;
     updated_at: string;
     product_images: string;
+    primary_image: string | null;
     first_images: string | null;
   }[];
 
@@ -118,7 +120,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.6,
         images: absoluteImages(
           baseUrl,
-          firstImage(product.product_images) ?? firstImage(product.first_images)
+          product.primary_image?.trim() ||
+            firstImage(product.product_images) ||
+            firstImage(product.first_images)
         ),
       })),
     ...collections

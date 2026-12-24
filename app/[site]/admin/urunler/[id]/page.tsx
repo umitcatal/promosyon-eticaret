@@ -26,6 +26,7 @@ type ProductRow = {
   description: string | null;
   tags: string | null;
   images: string;
+  primary_image: string | null;
   is_featured: number;
   is_hidden: number;
   active: number;
@@ -153,6 +154,7 @@ export default async function AdminProductEditPage({
           meta_title: seo.meta_title,
           meta_description: seo.meta_description,
           images: parseImages(product.images),
+          primaryImage: product.primary_image,
           catalogNote,
         }}
         variants={variants.map((variant) => ({

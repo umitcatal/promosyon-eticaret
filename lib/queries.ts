@@ -2,7 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getGoogleTagIdSetting, type GoogleTagId } from "./analytics";
 import { db, getSetting } from "./db";
 import { readCatalogSettings } from "./catalog-settings";
-import { firstImage } from "./format";
+import { firstImage, parseImages } from "./format";
 import {
   clampItemLimit,
   isBannerAspect,
@@ -77,6 +77,18 @@ import {
 
 export const PAGE_SIZE = DEFAULT_PRODUCT_PAGE_SIZE;
 
+const FIRST_IMAGES_COLUMN = `
+  CASE
+    WHEN p.primary_image IS NOT NULL AND TRIM(p.primary_image) <> ''
+      THEN json_array(TRIM(p.primary_image))
+    WHEN p.images IS NOT NULL AND p.images <> '[]' THEN p.images
+    ELSE (SELECT v.images FROM variants v
+      WHERE v.product_id = p.id AND v.active = 1 AND v.is_hidden = 0
+        AND v.images <> '[]'
+      ORDER BY v.id LIMIT 1)
+  END AS first_images
+`;
+
 export const PRODUCT_LIST_COLUMNS = `
   p.*,
   (SELECT MIN(v.price) FROM variants v
@@ -89,13 +101,7 @@ export const PRODUCT_LIST_COLUMNS = `
     WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS max_base_price,
   (SELECT COUNT(*) FROM variants v
     WHERE v.product_id = p.id AND v.active = 1 AND v.is_hidden = 0) AS variant_count,
-  CASE
-    WHEN p.images IS NOT NULL AND p.images <> '[]' THEN p.images
-    ELSE (SELECT v.images FROM variants v
-      WHERE v.product_id = p.id AND v.active = 1 AND v.is_hidden = 0
-        AND v.images <> '[]'
-      ORDER BY v.id LIMIT 1)
-  END AS first_images
+  ${FIRST_IMAGES_COLUMN}
 `;
 
 const SEARCH_PRODUCT_COLUMNS = `
@@ -108,13 +114,7 @@ const SEARCH_PRODUCT_COLUMNS = `
     WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS min_base_price,
   (SELECT MAX(v.base_price) FROM variants v
     WHERE v.product_id = p.id AND v.base_price IS NOT NULL AND v.active = 1 AND v.is_hidden = 0) AS max_base_price,
-  CASE
-    WHEN p.images IS NOT NULL AND p.images <> '[]' THEN p.images
-    ELSE (SELECT v.images FROM variants v
-      WHERE v.product_id = p.id AND v.active = 1 AND v.is_hidden = 0
-        AND v.images <> '[]'
-      ORDER BY v.id LIMIT 1)
-  END AS first_images
+  ${FIRST_IMAGES_COLUMN}
 `;
 
 const FORMATTED_PRODUCT_CODE_SQL = `CASE ?
@@ -385,6 +385,7 @@ export async function getHomeCategoryTree(): Promise<CategoryNode[]> {
   cacheLife("hours");
   cacheTag("catalog", siteTag(siteId, "catalog"));
 
+  const tree = buildCategoryNodes(fetchResolvedCategories(siteId));
   const selected: CategoryNodeWithContent[] = [];
 
   function collect(nodes: CategoryNodeWithContent[]): void {
@@ -394,8 +395,9 @@ export async function getHomeCategoryTree(): Promise<CategoryNode[]> {
     }
   }
 
-  collect(buildCategoryNodes(fetchResolvedCategories(siteId)));
-  return selected;
+  collect(tree);
+  // Hiç kategori işaretlenmemişse "Tüm kategoriler" vitrini boş kalmasın.
+  return selected.length > 0 ? selected : tree;
 }
 
 export async function getCategorySidebarTree(): Promise<{
@@ -933,9 +935,18 @@ export async function getProductBySlug(slug: string): Promise<{
         .get(category.parent_id) as Category | undefined) ?? null)
     : null;
 
+  const primaryImage = product.primary_image?.trim();
+  const images = primaryImage
+    ? JSON.stringify([
+        primaryImage,
+        ...parseImages(product.images).filter((url) => url !== primaryImage),
+      ])
+    : product.images;
+
   return {
     product: {
       ...product,
+      images,
       description,
       meta_title: seo.meta_title,
       meta_description: seo.meta_description,
@@ -1592,14 +1603,20 @@ export async function getCategoryCardImage(
 
   const productRow = db
     .prepare(
-      `SELECT p.images FROM products p
+      `SELECT p.images, p.primary_image FROM products p
        WHERE p.active = 1 AND ${siteVisibleWhere(siteId, "p")}
          AND p.category_id IN (${placeholders})
-         AND p.images IS NOT NULL AND p.images <> '[]'
+         AND (
+           (p.primary_image IS NOT NULL AND TRIM(p.primary_image) <> '')
+           OR (p.images IS NOT NULL AND p.images <> '[]')
+         )
        ORDER BY ${siteFeaturedExpr(siteId, "p")} DESC, p.id DESC LIMIT 1`
     )
-    .get(...categoryIds) as { images: string } | undefined;
-  const productImage = firstImage(productRow?.images);
+    .get(...categoryIds) as
+    | { images: string; primary_image: string | null }
+    | undefined;
+  const productImage =
+    productRow?.primary_image?.trim() || firstImage(productRow?.images);
   if (productImage) return productImage;
 
   const row = db
