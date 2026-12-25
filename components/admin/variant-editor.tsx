@@ -21,7 +21,7 @@ import {
   MAX_VARIANTS,
 } from "@/lib/product-limits";
 
-const ACCEPTED_TYPES =
+export const ACCEPTED_TYPES =
   "image/jpeg,image/png,image/webp,image/gif,image/avif";
 
 export type VariantDraft = {
